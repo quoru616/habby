@@ -1,0 +1,25 @@
+// Offline support: network first, so updates show at once; the cache is the fallback when offline.
+const CACHE = 'dashboard-v3';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'sync.js', 'manifest.json', 'icons/icon-192.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+  self.skipWaiting();
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).hostname.endsWith('supabase.co')) return; // live data, never cached
+  e.respondWith(
+    fetch(e.request).then(res => {
+      if (res.ok || res.type === 'opaque') {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+      }
+      return res;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
+  );
+});
