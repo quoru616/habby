@@ -5,7 +5,7 @@
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task or habit, matched by name
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
-//   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly]
+//   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 // Dates and times are Kyiv time. Without --date: today.
 const BASE = process.env.HABBY_URL, KEY = process.env.HABBY_SECRET_KEY;
 if (!BASE || !KEY) fail('Missing HABBY_URL or HABBY_SECRET_KEY in .env');
@@ -58,9 +58,25 @@ const addReminder = (row, text, when, taskId = null) => api('reminders', { metho
   body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(date, when).toISOString(), task_date: date, task_id: taskId }) });
 const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
 function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: data.habits.length }; }
+// How an event shows on a day, or null. Yearly: birthdays. Weekly: classes, gym. Workdays: Mon–Fri, and with
+// `alt` one of those days each week is different (e.g. online study); that day moves one workday later every week.
+const DAY = 864e5;
+const dow = s => (new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7; // Mon = 0
+function occurrence(e, date) {
+  if (e.date === date && !e.workdays) return e;
+  if (e.date > date) return null;
+  if (e.yearly) return e.date.slice(5) === date.slice(5) ? e : null;
+  if (e.weekly) return (Date.parse(date) - Date.parse(e.date)) / DAY % 7 === 0 ? e : null;
+  if (!e.workdays || dow(date) > 4) return null;
+  if (e.alt && e.alt.from) {
+    const monday = s => Date.parse(s) - dow(s) * DAY;
+    const weeks = Math.round((monday(date) - monday(e.alt.from)) / (7 * DAY));
+    if (weeks >= 0 && dow(date) === (dow(e.alt.from) + weeks) % 5) return { ...e, title: e.alt.title, isAlt: true };
+  }
+  return e;
+}
 function eventsOn(data, d) {
-  return data.events.filter(e => e.date === d || (e.yearly && e.date <= d && e.date.slice(5) === d.slice(5)) ||
-    (e.weekly && e.date <= d && (Date.parse(d) - Date.parse(e.date)) / 864e5 % 7 === 0))
+  return data.events.map(e => occurrence(e, d)).filter(Boolean)
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 // Find a task (first) or habit by name: exact match wins, otherwise "contains".
@@ -87,7 +103,7 @@ switch (cmd) {
     console.log('Tasks:' + (tasks.length ? '' : ' none'));
     tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.remind ? ' (reminder ' + t.remind + ')' : ''}${t.spent ? ' · ' + t.spent + ' min' : ''}`));
     const ev = eventsOn(data, d);
-    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : ''}`)); }
+    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : e.workdays ? ' (workdays)' : ''}`)); }
     if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
     break;
   }
@@ -128,10 +144,13 @@ switch (cmd) {
     break;
   }
   case 'event': {
-    if (!title || !flags.date) fail('Usage: event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly]');
-    data.events.push({ id: uid(), date, time: typeof flags.time === 'string' ? flags.time : null, title, yearly: !!flags.yearly, weekly: !!flags.weekly });
+    if (!title || !flags.date) fail('Usage: event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]');
+    if (flags.alt && !flags.workdays) fail('--alt works only with --workdays');
+    if (flags.alt && !/^\d{4}-\d{2}-\d{2}$/.test(flags['alt-from'] || '')) fail('--alt needs --alt-from YYYY-MM-DD (the first day it happens)');
+    data.events.push({ id: uid(), date, time: typeof flags.time === 'string' ? flags.time : null, title, yearly: !!flags.yearly, weekly: !!flags.weekly, workdays: !!flags.workdays,
+      ...(flags.alt ? { alt: { title: flags.alt, from: flags['alt-from'] } } : {}) });
     await save(row);
-    console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : ''}.`);
+    console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : flags.workdays ? ', every workday' : ''}${flags.alt ? `; once a week "${flags.alt}" (from ${flags['alt-from']}, moves one workday later each week)` : ''}.`);
     break;
   }
   default:

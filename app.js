@@ -86,14 +86,29 @@ function streak() {
   return n;
 }
 
-// Birthdays repeat every year from their first date; weekly events (classes, gym) every 7 days.
+// How an event shows on a day, or null. Yearly: birthdays. Weekly: classes, gym. Workdays: Mon–Fri, and with
+// `alt` one of those days each week is different (e.g. online study); that day moves one workday later every week.
+const DAY = 864e5;
+const dow = s => (new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7; // Mon = 0
+function occurrence(e, date) {
+  if (e.date === date && !e.workdays) return e;
+  if (e.date > date) return null;
+  if (e.yearly) return e.date.slice(5) === date.slice(5) ? e : null;
+  if (e.weekly) return (Date.parse(date) - Date.parse(e.date)) / DAY % 7 === 0 ? e : null;
+  if (!e.workdays || dow(date) > 4) return null;
+  if (e.alt && e.alt.from) {
+    const monday = s => Date.parse(s) - dow(s) * DAY;
+    const weeks = Math.round((monday(date) - monday(e.alt.from)) / (7 * DAY));
+    if (weeks >= 0 && dow(date) === (dow(e.alt.from) + weeks) % 5) return { ...e, title: e.alt.title, isAlt: true };
+  }
+  return e;
+}
 function eventsOn(date) {
-  return state.events
-    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)) ||
-      (e.weekly && e.date <= date && (Date.parse(date) - Date.parse(e.date)) / 864e5 % 7 === 0))
+  return state.events.map(e => occurrence(e, date)).filter(Boolean)
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
-const evColor = e => e.yearly ? 'c-pink' : e.weekly ? 'c-teal' : 'c-blue';
+const repeats = e => e.yearly ? 'every year' : e.weekly ? 'every week' : e.workdays ? 'every workday' : '';
+const evColor = e => e.yearly ? 'c-pink' : e.isAlt ? 'c-purple' : e.weekly || e.workdays ? 'c-teal' : 'c-blue';
 
 function dayProgress(date) {
   const tasks = state.days[date]?.tasks ?? [];
@@ -282,7 +297,7 @@ function upcomingCard(d) {
   const items = [];
   for (let i = 1; i <= 7; i++) {
     const day = addDays(d, i);
-    eventsOn(day).filter(e => !e.weekly).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
+    eventsOn(day).filter(e => !e.weekly && !e.workdays).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
     (state.days[day]?.tasks ?? []).filter(t => !t.done).forEach(t => items.push({ day, title: t.title, color: 'c-purple' }));
   }
   return `<section class="card">
@@ -508,7 +523,7 @@ function renderCalendar() {
   const upcoming = [];
   for (let i = 0; i <= 30; i++) {
     const d = addDays(today, i);
-    eventsOn(d).filter(e => !e.weekly).forEach(e => upcoming.push({ ...e, on: d }));
+    eventsOn(d).filter(e => !e.weekly && !e.workdays).forEach(e => upcoming.push({ ...e, on: d }));
   }
 
   return `<div class="grid cal-layout">
@@ -529,10 +544,9 @@ function renderCalendar() {
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend'].filter(Boolean).join(' ');
           return `<button class="${cls}" data-act="cal-pick" data-date="${d}">
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
-            ${ev.slice(0, 2).map(e => `<span class="cal-ev ${evColor(e)}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
-            ${ev.length > 2 ? `<span class="cal-more">+${ev.length - 2}</span>` : ''}
+            ${ev.map(e => `<span class="cal-ev ${evColor(e)}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
-            <span class="cal-dots">${ev.slice(0, 3).map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
+            <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
           </button>`;
         }).join('')}
       </div>
@@ -547,16 +561,17 @@ function renderCalendar() {
         ${selEvents.length ? selEvents.map(e => `<div class="list-row">
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
-            <span class="grow">${esc(e.title)}${e.yearly ? ' <span class="muted small">every year</span>' : e.weekly ? ' <span class="muted small">every week</span>' : ''}</span>
+            <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}</span>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" title="Delete">${ICON.del}</button>
-          </div>`).join('') : '<div class="empty">Nothing important on this day.</div>'}
+          </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
-          <input type="text" name="title" placeholder="Something important" required autocomplete="off">
+          <input type="text" name="title" placeholder="Add to the day" required autocomplete="off">
           ${timePicker()}
           <select name="kind">
             <option value="event">Once</option>
             <option value="weekly">Every week</option>
+            <option value="workdays">Every workday</option>
             <option value="birthday">Every year</option>
           </select>
           <button class="btn">Add</button>
@@ -1156,7 +1171,7 @@ const actions = {
   },
   'delete-event'(el) {
     const e = state.events.find(e => e.id === el.dataset.id);
-    if ((e.yearly || e.weekly) && !confirm(`Delete "${e.title}" for every ${e.yearly ? 'year' : 'week'}?`)) return;
+    if (repeats(e) && !confirm(`Delete "${e.title}" (${repeats(e)})?`)) return;
     state.events = state.events.filter(x => x.id !== e.id);
     commit();
   },
@@ -1283,7 +1298,7 @@ const forms = {
   },
   'add-event'(f) {
     const v = f.title.value.trim();
-    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, yearly: f.kind.value === 'birthday', weekly: f.kind.value === 'weekly' });
+    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, yearly: f.kind.value === 'birthday', weekly: f.kind.value === 'weekly', workdays: f.kind.value === 'workdays' });
   },
   profile(f) {
     const name = f.name.value.trim();

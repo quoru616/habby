@@ -8,10 +8,25 @@ const SITE = 'https://quoru616.github.io/habby/';
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 
+// How an event shows on a day, or null. Yearly: birthdays. Weekly: classes, gym. Workdays: Mon–Fri, and with
+// `alt` one of those days each week is different (e.g. online study); that day moves one workday later every week.
+const DAY = 864e5;
+const dow = s => (new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7; // Mon = 0
+function occurrence(e, date) {
+  if (e.date === date && !e.workdays) return e;
+  if (e.date > date) return null;
+  if (e.yearly) return e.date.slice(5) === date.slice(5) ? e : null;
+  if (e.weekly) return (Date.parse(date) - Date.parse(e.date)) / DAY % 7 === 0 ? e : null;
+  if (!e.workdays || dow(date) > 4) return null;
+  if (e.alt && e.alt.from) {
+    const monday = s => Date.parse(s) - dow(s) * DAY;
+    const weeks = Math.round((monday(date) - monday(e.alt.from)) / (7 * DAY));
+    if (weeks >= 0 && dow(date) === (dow(e.alt.from) + weeks) % 5) return { ...e, title: e.alt.title, isAlt: true };
+  }
+  return e;
+}
 function eventsOn(data, date) {
-  return (data.events ?? [])
-    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)) ||
-      (e.weekly && e.date <= date && (Date.parse(date) - Date.parse(e.date)) / 864e5 % 7 === 0))
+  return (data.events ?? []).map(e => occurrence(e, date)).filter(Boolean)
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 
