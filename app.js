@@ -724,7 +724,7 @@ function renderNotes() {
       <span class="section-sub muted">What you have learned about yourself. Write it down, come back when you forget.</span>
     </div>
     <form class="form-row notes-add" data-form="add-note">
-      <input type="text" name="title" placeholder="Drink more water…" required autocomplete="off">
+      <input type="text" name="title" placeholder="Add a note to self" required autocomplete="off">
       <button class="btn">Add</button>
     </form>
     ${notes.length ? `<ol class="note-list">${notes.map(n => `<li class="note-item">
