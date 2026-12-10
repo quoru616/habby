@@ -13,6 +13,7 @@ create table if not exists public.reminders (
 alter table public.reminders enable row level security;
 create policy "own reminders" on public.reminders for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.reminders to authenticated;
+grant select, insert, update, delete on public.reminders to service_role;
 create index if not exists reminders_due on public.reminders (remind_at) where sent_at is null;
 
 -- 2) Call the function every minute. Replace CRON_SECRET_VALUE with the same value you saved as the CRON_SECRET secret.

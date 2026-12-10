@@ -13,3 +13,5 @@ create policy "insert own dashboard" on public.dashboards for insert with check 
 create policy "update own dashboard" on public.dashboards for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 grant select, insert, update on public.dashboards to authenticated;
+-- New projects give no default grants; the bot and the reminders function use the secret key (service_role).
+grant select, insert, update on public.dashboards to service_role;
