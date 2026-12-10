@@ -10,7 +10,8 @@ const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 
 function eventsOn(data, date) {
   return (data.events ?? [])
-    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)))
+    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)) ||
+      (e.weekly && e.date <= date && (Date.parse(date) - Date.parse(e.date)) / 864e5 % 7 === 0))
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 

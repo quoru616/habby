@@ -5,7 +5,7 @@
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task or habit, matched by name
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
-//   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly]
+//   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly]
 // Dates and times are Kyiv time. Without --date: today.
 const BASE = process.env.HABBY_URL, KEY = process.env.HABBY_SECRET_KEY;
 if (!BASE || !KEY) fail('Missing HABBY_URL or HABBY_SECRET_KEY in .env');
@@ -59,7 +59,8 @@ const addReminder = (row, text, when, taskId = null) => api('reminders', { metho
 const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
 function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: data.habits.length }; }
 function eventsOn(data, d) {
-  return data.events.filter(e => e.date === d || (e.yearly && e.date <= d && e.date.slice(5) === d.slice(5)))
+  return data.events.filter(e => e.date === d || (e.yearly && e.date <= d && e.date.slice(5) === d.slice(5)) ||
+    (e.weekly && e.date <= d && (Date.parse(d) - Date.parse(e.date)) / 864e5 % 7 === 0))
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 // Find a task (first) or habit by name: exact match wins, otherwise "contains".
@@ -86,7 +87,7 @@ switch (cmd) {
     console.log('Tasks:' + (tasks.length ? '' : ' none'));
     tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.remind ? ' (reminder ' + t.remind + ')' : ''}${t.spent ? ' · ' + t.spent + ' min' : ''}`));
     const ev = eventsOn(data, d);
-    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : ''}`)); }
+    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : ''}`)); }
     if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
     break;
   }
@@ -127,10 +128,10 @@ switch (cmd) {
     break;
   }
   case 'event': {
-    if (!title || !flags.date) fail('Usage: event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly]');
-    data.events.push({ id: uid(), date, time: typeof flags.time === 'string' ? flags.time : null, title, yearly: !!flags.yearly });
+    if (!title || !flags.date) fail('Usage: event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly]');
+    data.events.push({ id: uid(), date, time: typeof flags.time === 'string' ? flags.time : null, title, yearly: !!flags.yearly, weekly: !!flags.weekly });
     await save(row);
-    console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : ''}.`);
+    console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : ''}.`);
     break;
   }
   default:

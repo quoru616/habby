@@ -14,7 +14,7 @@
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1f1e1c" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&family=Patrick+Hand&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
   <link rel="stylesheet" href="style.css">
   <script>
     // Set the theme before the page draws, so it does not flash.
@@ -24,7 +24,7 @@
 </head>
 <body>
   <aside class="side">
-    <button class="avatar" data-act="name" title="Change your name" id="avatar">L</button>
+    <button class="avatar" data-act="name" title="Profile" id="avatar">L</button>
     <nav class="tabs">
       <a href="#today" class="tab" data-tab="today">
         <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
@@ -59,6 +59,7 @@
         <div class="muted small" id="top-sub"></div>
       </div>
       <div class="tools">
+        <button class="avatar avatar-top" data-act="name" title="Profile" id="avatar-top">L</button>
         <button class="tool-btn" data-act="theme" title="Light / dark">
           <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
@@ -91,6 +92,29 @@
         <button class="btn ghost" data-sync="out" type="button">Sign out</button>
       </div>
       <p class="muted small" id="sync-status"></p>
+    </form>
+  </dialog>
+  <dialog id="profile-dialog" class="sync-dialog">
+    <form class="card" data-form="profile">
+      <div class="card-head"><h2>Profile</h2><button class="icon-btn" data-act="pf-close" type="button" aria-label="Close">✕</button></div>
+      <div class="pf-photo">
+        <span class="avatar pf-avatar" id="pf-avatar"></span>
+        <div class="pf-btns">
+          <button class="btn ghost" data-act="pf-pick" type="button">Change photo</button>
+          <button class="btn ghost" data-act="pf-remove" type="button" id="pf-remove">Remove</button>
+        </div>
+      </div>
+      <input type="file" id="pf-file" accept="image/*" hidden>
+      <label class="eyebrow muted" for="pf-name">Name</label>
+      <input type="text" id="pf-name" name="name" maxlength="30" autocomplete="name" required>
+      <button class="btn">Save</button>
+      <div class="pf-backup">
+        <span class="eyebrow muted">Backup</span>
+        <div class="pf-btns">
+          <button class="btn ghost" data-act="export" type="button">Download</button>
+          <button class="btn ghost" data-act="import" type="button">Restore</button>
+        </div>
+      </div>
     </form>
   </dialog>
   <script src="config.js"></script>

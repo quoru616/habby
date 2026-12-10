@@ -86,13 +86,14 @@ function streak() {
   return n;
 }
 
-// Birthdays repeat every year from their first date.
+// Birthdays repeat every year from their first date; weekly events (classes, gym) every 7 days.
 function eventsOn(date) {
   return state.events
-    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)))
+    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)) ||
+      (e.weekly && e.date <= date && (Date.parse(date) - Date.parse(e.date)) / 864e5 % 7 === 0))
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
-const evColor = e => e.yearly ? 'c-pink' : 'c-blue';
+const evColor = e => e.yearly ? 'c-pink' : e.weekly ? 'c-teal' : 'c-blue';
 
 function dayProgress(date) {
   const tasks = state.days[date]?.tasks ?? [];
@@ -167,6 +168,15 @@ function todayQuote(offset = 0) {
 // Adds a class to the checkbox you just clicked, so only it plays the "pop" animation.
 const just = key => (ui.just === key ? ' just' : '');
 
+function paintAvatar(el, name, photo) {
+  el.textContent = photo ? '' : name.slice(0, 1).toUpperCase();
+  el.style.backgroundImage = photo ? `url("${photo}")` : '';
+}
+function paintProfilePreview() {
+  paintAvatar(document.getElementById('pf-avatar'), document.getElementById('pf-name').value || 'L', ui.pfPhoto);
+  document.getElementById('pf-remove').hidden = !ui.pfPhoto;
+}
+
 function renderTop() {
   const h = new Date().getHours();
   const hello = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -177,7 +187,7 @@ function renderTop() {
   document.getElementById('greeting').textContent = name;
   document.getElementById('top-sub').textContent = fmt(today, { weekday: 'long', day: 'numeric', month: 'long' }) +
     (!p.total ? '' : p.done === p.total ? ' · all tasks done' : ` · ${p.total - p.done} of ${p.total} tasks left`);
-  document.getElementById('avatar').textContent = name.slice(0, 1).toUpperCase();
+  ['avatar', 'avatar-top'].forEach(id => paintAvatar(document.getElementById(id), name, state.profile?.photo));
   document.getElementById('quote').textContent = todayQuote(1); // a different one from the banner on Today
   const sq = document.getElementById('top-squiggle');
   if (!sq.innerHTML) sq.innerHTML = flourish();
@@ -272,7 +282,7 @@ function upcomingCard(d) {
   const items = [];
   for (let i = 1; i <= 7; i++) {
     const day = addDays(d, i);
-    eventsOn(day).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
+    eventsOn(day).filter(e => !e.weekly).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
     (state.days[day]?.tasks ?? []).filter(t => !t.done).forEach(t => items.push({ day, title: t.title, color: 'c-purple' }));
   }
   return `<section class="card">
@@ -498,7 +508,7 @@ function renderCalendar() {
   const upcoming = [];
   for (let i = 0; i <= 30; i++) {
     const d = addDays(today, i);
-    eventsOn(d).forEach(e => upcoming.push({ ...e, on: d }));
+    eventsOn(d).filter(e => !e.weekly).forEach(e => upcoming.push({ ...e, on: d }));
   }
 
   return `<div class="grid cal-layout">
@@ -537,7 +547,7 @@ function renderCalendar() {
         ${selEvents.length ? selEvents.map(e => `<div class="list-row">
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
-            <span class="grow">${esc(e.title)}${e.yearly ? ' <span class="muted small">every year</span>' : ''}</span>
+            <span class="grow">${esc(e.title)}${e.yearly ? ' <span class="muted small">every year</span>' : e.weekly ? ' <span class="muted small">every week</span>' : ''}</span>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" title="Delete">${ICON.del}</button>
           </div>`).join('') : '<div class="empty">Nothing important on this day.</div>'}
         ${calTimeLog(sel)}
@@ -546,6 +556,7 @@ function renderCalendar() {
           ${timePicker()}
           <select name="kind">
             <option value="event">Once</option>
+            <option value="weekly">Every week</option>
             <option value="birthday">Every year</option>
           </select>
           <button class="btn">Add</button>
@@ -997,9 +1008,14 @@ const actions = {
   },
   import() { document.getElementById('import-file').click(); },
   name() {
-    const v = ask('Your name', state.profile?.name || 'L');
-    if (v) { state.profile = { ...state.profile, name: v }; commit(); }
+    ui.pfPhoto = state.profile?.photo || '';
+    document.getElementById('pf-name').value = state.profile?.name || 'L';
+    paintProfilePreview();
+    document.getElementById('profile-dialog').showModal();
   },
+  'pf-close'() { document.getElementById('profile-dialog').close(); },
+  'pf-pick'() { document.getElementById('pf-file').click(); },
+  'pf-remove'() { ui.pfPhoto = ''; paintProfilePreview(); },
 
   day(el) { ui.day = +el.dataset.step ? addDays(ui.day, +el.dataset.step) : todayISO(); render(); },
   rday(el) { ui.reviewDay = +el.dataset.step ? addDays(ui.reviewDay, +el.dataset.step) : todayISO(); render(); },
@@ -1140,7 +1156,7 @@ const actions = {
   },
   'delete-event'(el) {
     const e = state.events.find(e => e.id === el.dataset.id);
-    if (e.yearly && !confirm(`Delete "${e.title}" for every year?`)) return;
+    if ((e.yearly || e.weekly) && !confirm(`Delete "${e.title}" for every ${e.yearly ? 'year' : 'week'}?`)) return;
     state.events = state.events.filter(x => x.id !== e.id);
     commit();
   },
@@ -1267,7 +1283,13 @@ const forms = {
   },
   'add-event'(f) {
     const v = f.title.value.trim();
-    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, yearly: f.kind.value === 'birthday' });
+    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, yearly: f.kind.value === 'birthday', weekly: f.kind.value === 'weekly' });
+  },
+  profile(f) {
+    const name = f.name.value.trim();
+    if (!name) return;
+    state.profile = { ...state.profile, name, photo: ui.pfPhoto || undefined };
+    f.closest('dialog').close();
   },
   'add-habit'(f) {
     const v = f.title.value.trim();
@@ -1294,6 +1316,21 @@ document.addEventListener('submit', e => {
 });
 
 // ---------- restore a backup ----------
+// Profile photo: cropped to a small square so it stays light inside the synced data.
+document.getElementById('pf-file').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const img = await createImageBitmap(file);
+    const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+    c.width = c.height = 192;
+    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
+    ui.pfPhoto = c.toDataURL('image/jpeg', 0.85);
+    paintProfilePreview();
+  } catch { alert('Could not read this picture. Try a JPG or PNG.'); }
+});
+
 document.getElementById('import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';

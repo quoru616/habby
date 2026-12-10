@@ -13,6 +13,7 @@
   --radius: 14px;
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --hand: "Patrick Hand", "Comic Sans MS", cursive;
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* colours only for dots and tags */
   --blue: #3d6fd8;
   --teal: #2f8f7f;
@@ -38,7 +39,7 @@ html { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.55 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -54,8 +55,14 @@ a { color: var(--accent); }
 .avatar {
   width: 40px; height: 40px; border-radius: 50%; cursor: pointer; margin-left: 8px;
   border: 1px solid var(--line); background: var(--card); color: var(--text);
-  font: 600 17px var(--serif);
+  font: 600 17px var(--serif); background-size: cover; background-position: center;
 }
+.avatar-top { display: none; margin: 0 0 0 4px; width: 34px; height: 34px; font-size: 15px; }
+.pf-photo { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.pf-avatar { width: 72px; height: 72px; margin: 0; font-size: 28px; display: grid; place-items: center; cursor: default; flex: none; }
+.pf-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sync-dialog label.eyebrow { display: block; margin-bottom: 6px; }
+.pf-backup { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tabs { display: flex; flex-direction: column; gap: 2px; }
 .tab {
   display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 10px;
@@ -85,6 +92,9 @@ a { color: var(--accent); }
     background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px);
   }
   .avatar, .quote { display: none; }
+  .avatar.avatar-top { display: grid; place-items: center; }
+  .tools .tool-btn[data-act="export"], .tools .tool-btn[data-act="import"] { display: none; } /* in Profile → Backup */
+  .pf-avatar.avatar { display: grid; }
   .tabs { flex-direction: row; justify-content: space-around; width: 100%; }
   .tab { flex-direction: column; gap: 3px; padding: 6px 12px; font-size: 11px; }
   .tab.active { background: transparent; }
@@ -297,7 +307,7 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 
 /* ---------- small details: labels, lines, drawings ---------- */
 .eyebrow {
-  font: 600 11.5px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .09em;
+  font: 600 11.5px/1.4 var(--sans); letter-spacing: .09em;
   text-transform: uppercase; color: var(--muted);
 }
 h2.eyebrow { font-size: 11.5px; }
@@ -415,7 +425,7 @@ button.gcell:hover { transform: scale(1.35); }
 .cal-title span { color: var(--muted); font-weight: 400; }
 .cal-card .cal-grid { gap: 0; border-top: 1px solid var(--line); }
 .cal-card .cal-dow {
-  padding: 10px 0 8px; font: 600 11px system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase;
+  padding: 10px 0 8px; font: 600 11px var(--sans); letter-spacing: .09em; text-transform: uppercase;
   border-bottom: 1px solid var(--line);
 }
 .cal-card .cal-day {
@@ -454,7 +464,7 @@ button.gcell:hover { transform: scale(1.35); }
 .journal-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
 .journal-date { font: 500 28px/1.15 var(--serif); margin-top: 4px; }
 .q label { display: flex; align-items: baseline; gap: 10px; font: 500 18px var(--serif); margin-bottom: 4px; }
-.q-n { font: 600 11px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }
+.q-n { font: 600 11px var(--sans); letter-spacing: .08em; color: var(--muted); }
 textarea.lined {
   border: 0; border-radius: 0; padding: 0 2px; min-height: 96px; resize: vertical; background-color: transparent;
   font-size: 22px; line-height: 32px; color: var(--accent);
@@ -551,7 +561,7 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 .dp-head b { flex: 1; font: 500 18px var(--serif); }
 .dp-head b span { color: var(--muted); font-weight: 400; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-.dp-grid i { font: 600 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); font-style: normal; padding: 4px 0; }
+.dp-grid i { font: 600 10px var(--sans); letter-spacing: .08em; color: var(--muted); font-style: normal; padding: 4px 0; }
 .dp-grid button {
   aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
   font: 400 15px var(--serif); color: var(--text); transition: background .15s;
