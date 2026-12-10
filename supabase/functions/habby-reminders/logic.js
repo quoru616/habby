@@ -1,0 +1,58 @@
+// What to send to Telegram at a given Kyiv date and time. Pure: no network, so it can be tested.
+export const TIMES = { morning: '08:00', evening: '21:00', review: '22:00' };
+export const EVENT_LEAD_MIN = 60;
+export const SITE = 'https://quoru616.github.io/habby/';
+
+export const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+
+export function eventsOn(data, date) {
+  return (data.events ?? [])
+    .filter(e => e.date === date || (e.yearly && e.date <= date && e.date.slice(5) === date.slice(5)))
+    .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+}
+
+// force: 'morning' | 'evening' | 'review' sends that message now (for testing).
+export function dashboardMessages(data, date, time, force = '') {
+  const out = [];
+  const tasks = data.days?.[date]?.tasks ?? [];
+  const habits = data.habits ?? [];
+  const doneHabits = data.habitLog?.[date]?.done ?? [];
+  const events = eventsOn(data, date);
+
+  if (time === TIMES.morning || force === 'morning') {
+    const lines = ['☀️ <b>Доброго ранку!</b>'];
+    const open = tasks.filter(t => !t.done);
+    lines.push(open.length ? '\n<b>Задачі на сьогодні</b>\n' + open.map(t => `• ${esc(t.title)}${t.remind ? ` <i>(${t.remind})</i>` : ''}`).join('\n')
+      : '\nЗадач на сьогодні ще немає. Напиши мені, що плануєш, і я додам.');
+    if (events.length) lines.push('\n<b>Події</b>\n' + events.map(e => `• ${e.time || 'весь день'} ${esc(e.title)}`).join('\n'));
+    if (habits.length) lines.push('\n<b>Звички</b>: ' + habits.map(h => esc(h.title)).join(', '));
+    out.push(lines.join('\n'));
+  }
+
+  for (const e of events) {
+    if (e.time && toMin(e.time) - EVENT_LEAD_MIN === toMin(time)) out.push(`📅 За годину: <b>${esc(e.title)}</b> о ${e.time}`);
+  }
+
+  if (time === TIMES.evening || force === 'evening') {
+    const left = habits.filter(h => !doneHabits.includes(h.id));
+    if (left.length) out.push(`🌙 Ще не відмічені звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}.\nНапиши «зробив …» або відміть у <a href="${SITE}#habits">Habby</a>.`);
+  }
+
+  if (time === TIMES.review || force === 'review') {
+    const r = data.reviews?.[date] ?? {};
+    if (!(r.rating ?? r.mood) && !r.good?.trim()) {
+      const done = tasks.filter(t => t.done).length;
+      out.push(`✍️ Час для Review. Сьогодні зроблено ${done} з ${tasks.length} задач.\n<a href="${SITE}#review">Відкрити Review</a>`);
+    }
+  }
+  return out;
+}
+
+// Kyiv wall-clock date and time for a moment.
+export function kyivNow(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}

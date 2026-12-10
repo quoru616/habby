@@ -668,3 +668,5 @@ button, a, input, label { touch-action: manipulation; }
 .wc-legend .v { color: var(--muted); padding-left: 14px; }
 .wc-total { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; font-size: 14px; }
 .wc-avgtick { color: var(--text); font-weight: 500; }
+.remind-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); }
+.remind-tag svg { width: 13px; height: 13px; }

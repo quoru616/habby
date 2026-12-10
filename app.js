@@ -204,6 +204,7 @@ function tasksCard(d) {
             <input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''}>
             <span class="task-title">${esc(t.title)}</span>
           </label>
+          ${t.remind ? `<span class="remind-tag" title="Telegram reminder"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>${esc(t.remind)}</span>` : ''}
           ${t.subtasks.length ? `<span class="tag ${sd === t.subtasks.length ? 'c-teal' : 'c-purple'}">${sd}/${t.subtasks.length}</span>` : ''}
           <button class="icon-btn" data-act="rename-task" data-id="${t.id}" title="Rename">${ICON.edit}</button>
           <button class="icon-btn danger" data-act="delete-task" data-id="${t.id}" title="Delete">${ICON.del}</button>

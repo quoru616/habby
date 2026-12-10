@@ -1,0 +1,42 @@
+// Habby reminders. Supabase Cron calls this every minute (see supabase/reminders.sql).
+// It sends due one-off reminders (table `reminders`) and the daily messages from the dashboard to Telegram.
+// Secrets (Edge Functions → Secrets): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, CRON_SECRET.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { dashboardMessages, kyivNow, esc } from './logic.js';
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+async function send(text: string) {
+  const r = await fetch(`https://api.telegram.org/bot${Deno.env.get('TELEGRAM_BOT_TOKEN')}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: Deno.env.get('TELEGRAM_CHAT_ID'), text, parse_mode: 'HTML', disable_web_page_preview: true }),
+  });
+  if (!r.ok) throw new Error(`Telegram ${r.status}: ${await r.text()}`);
+}
+
+Deno.serve(async req => {
+  if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('forbidden', { status: 403 });
+  const force = new URL(req.url).searchParams.get('mode') ?? '';
+  const { date, time } = kyivNow();
+  const sent: string[] = [];
+
+  // 1) one-off reminders that are due (older than a day are skipped, not spammed)
+  const now = new Date();
+  const { data: due, error } = await db.from('reminders').select('id, text')
+    .is('sent_at', null).lte('remind_at', now.toISOString())
+    .gte('remind_at', new Date(now.getTime() - 864e5).toISOString());
+  if (error) return new Response(error.message, { status: 500 });
+  for (const r of due ?? []) {
+    await send(`⏰ <b>${esc(r.text)}</b>`);
+    await db.from('reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id);
+    sent.push('reminder: ' + r.text);
+  }
+
+  // 2) morning plan, events in an hour, evening habits, review
+  // shortcut: one person per project, so the latest dashboard row is "the" dashboard; filter by user if it ever has more.
+  const { data: row } = await db.from('dashboards').select('data').order('updated_at', { ascending: false }).limit(1).maybeSingle();
+  if (row?.data) for (const text of dashboardMessages(row.data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
+
+  return Response.json({ ok: true, kyiv: `${date} ${time}`, sent });
+});

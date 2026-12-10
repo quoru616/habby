@@ -1,0 +1,138 @@
+// Habby from the Telegram bot (Claude Code): read and change the dashboard in Supabase.
+// Run in this folder with Bun (it reads .env here by itself):
+//   bun habby.js today [YYYY-MM-DD]
+//   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM]
+//   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
+//   bun habby.js done "Title" [--date YYYY-MM-DD]            task or habit, matched by name
+//   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
+//   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly]
+// Dates and times are Kyiv time. Without --date: today.
+const BASE = process.env.HABBY_URL, KEY = process.env.HABBY_SECRET_KEY;
+if (!BASE || !KEY) fail('Missing HABBY_URL or HABBY_SECRET_KEY in .env');
+// New sb_secret_ keys go in "apikey" only; an old service_role JWT also needs Authorization.
+const H = { apikey: KEY, 'Content-Type': 'application/json', ...(KEY.startsWith('eyJ') ? { Authorization: 'Bearer ' + KEY } : {}) };
+
+function fail(msg) { console.error('ERROR: ' + msg); process.exit(1); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const norm = s => s.trim().toLowerCase();
+
+function kyiv(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+// Kyiv wall-clock date + time → the real moment (handles summer/winter time).
+function kyivToDate(date, time) {
+  const [y, m, d] = date.split('-').map(Number), [h, mi] = time.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  const k = kyiv(new Date(guess)), [ky, km, kd] = k.date.split('-').map(Number), [kh, kmi] = k.time.split(':').map(Number);
+  return new Date(guess - (Date.UTC(ky, km - 1, kd, kh, kmi) - guess));
+}
+
+const args = process.argv.slice(2), cmd = args[0], flags = {}, pos = [];
+for (let i = 1; i < args.length; i++) {
+  if (args[i].startsWith('--')) { const k = args[i].slice(2); flags[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
+  else pos.push(args[i]);
+}
+const date = flags.date || kyiv().date;
+if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail('Date must be YYYY-MM-DD');
+for (const k of ['remind', 'time', 'at']) if (typeof flags[k] === 'string') {
+  if (!/^\d{1,2}:\d{2}$/.test(flags[k])) fail(`--${k} must be HH:MM`);
+  flags[k] = flags[k].padStart(5, '0');
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(`${BASE}/rest/v1/${path}`, { ...opts, headers: { ...H, ...opts.headers } });
+  if (!r.ok) fail(`Supabase ${r.status}: ${await r.text()}`);
+  return r.status === 204 ? null : r.json();
+}
+async function load() {
+  const [row] = await api('dashboards?select=user_id,data&order=updated_at.desc&limit=1');
+  if (!row) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
+  row.data = { days: {}, events: [], goals: [], reviews: {}, habits: [], habitLog: {}, ...row.data };
+  return row;
+}
+// updated_at changes so the app sees the new version next time it opens.
+const save = row => api(`dashboards?user_id=eq.${row.user_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
+const addReminder = (row, text, when, taskId = null) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
+  body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(date, when).toISOString(), task_date: date, task_id: taskId }) });
+const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
+function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: data.habits.length }; }
+function eventsOn(data, d) {
+  return data.events.filter(e => e.date === d || (e.yearly && e.date <= d && e.date.slice(5) === d.slice(5)))
+    .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+}
+// Find a task (first) or habit by name: exact match wins, otherwise "contains".
+function find(data, d, name) {
+  const n = norm(name), tasks = tasksOf(data, d);
+  const t = tasks.find(x => norm(x.title) === n) || tasks.find(x => norm(x.title).includes(n));
+  if (t) return { kind: 'task', item: t };
+  const h = data.habits.find(x => norm(x.title) === n) || data.habits.find(x => norm(x.title).includes(n));
+  if (h) return { kind: 'habit', item: h };
+  return null;
+}
+function markDone(data, d, f) {
+  if (f.kind === 'task') { f.item.done = true; f.item.subtasks?.forEach(s => (s.done = true)); return; }
+  const log = habitLog(data, d);
+  if (!log.done.includes(f.item.id)) log.done.push(f.item.id);
+  log.total = Math.max(log.total, data.habits.length);
+}
+
+const row = await load(), data = row.data, title = pos.join(' ').trim();
+switch (cmd) {
+  case 'today': {
+    const d = pos[0] || date, tasks = tasksOf(data, d), log = habitLog(data, d);
+    console.log(`Habby, ${d}`);
+    console.log('Tasks:' + (tasks.length ? '' : ' none'));
+    tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.remind ? ' (reminder ' + t.remind + ')' : ''}${t.spent ? ' · ' + t.spent + ' min' : ''}`));
+    const ev = eventsOn(data, d);
+    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : ''}`)); }
+    if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
+    break;
+  }
+  case 'add': {
+    if (!title) fail('Give a title');
+    const t = { id: uid(), title, done: false, subtasks: [], ...(flags.remind ? { remind: flags.remind } : {}) };
+    tasksOf(data, date).push(t);
+    await save(row);
+    if (flags.remind) await addReminder(row, title, flags.remind, t.id);
+    console.log(`Added "${title}" on ${date}${flags.remind ? ', reminder at ' + flags.remind + ' Kyiv time' : ''}.`);
+    break;
+  }
+  case 'remind': {
+    if (!title || typeof flags.time !== 'string') fail('Usage: remind "Text" --time HH:MM [--date YYYY-MM-DD]');
+    await addReminder(row, title, flags.time);
+    console.log(`Reminder "${title}" on ${date} at ${flags.time} Kyiv time.`);
+    break;
+  }
+  case 'done': {
+    const f = find(data, date, title);
+    if (!f) fail(`Nothing called "${title}" on ${date}. Run "today" to see the list.`);
+    markDone(data, date, f);
+    await save(row);
+    console.log(`Done: ${f.kind} "${f.item.title}" on ${date}.`);
+    break;
+  }
+  case 'time': {
+    const min = parseInt(flags.min, 10);
+    if (!(min > 0)) fail('Give --min, e.g. --min 30');
+    let f = find(data, date, title);
+    if (!f) { const t = { id: uid(), title, done: true, subtasks: [] }; tasksOf(data, date).push(t); f = { kind: 'task', item: t }; }
+    markDone(data, date, f);
+    const e = f.kind === 'task' ? f.item : ((habitLog(data, date).time ??= {})[f.item.id] ??= {});
+    e.spent = (e.spent || 0) + min;
+    if (flags.at) e.at = flags.at;
+    await save(row);
+    console.log(`Logged ${min} min on "${f.item.title}" (${date}${flags.at ? ', from ' + flags.at : ''}). Total ${e.spent} min.`);
+    break;
+  }
+  case 'event': {
+    if (!title || !flags.date) fail('Usage: event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly]');
+    data.events.push({ id: uid(), date, time: typeof flags.time === 'string' ? flags.time : null, title, yearly: !!flags.yearly });
+    await save(row);
+    console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : ''}.`);
+    break;
+  }
+  default:
+    fail('Commands: today, add, remind, done, time, event');
+}
