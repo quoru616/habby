@@ -27,6 +27,9 @@ const Sync = {
     this.pull();
     addEventListener('online', () => this.pull());
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && this.pull());
+    // A computer window can stay visible for hours, so also check on focus and once a minute.
+    addEventListener('focus', () => this.pull());
+    setInterval(() => document.visibilityState === 'visible' && this.pull(), 60e3);
   },
 
   // Called by Store.save on every local change.

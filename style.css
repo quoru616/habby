@@ -73,7 +73,7 @@ a { color: var(--accent); }
 .tab.active svg { color: var(--accent); }
 .quote { margin: auto 10px 0; font: 22px/1.15 var(--hand); color: var(--accent); }
 
-.content { margin-left: 228px; padding: 30px 40px 60px; max-width: 1240px; }
+.content { margin-left: 228px; padding: 30px 40px 60px; max-width: 1640px; }
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
 .greeting { font: 500 34px/1.15 var(--serif); margin: 4px 0; letter-spacing: -.01em; }
 .tools { display: flex; gap: 4px; }
@@ -507,6 +507,16 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 .hint-n { font: 500 15px var(--serif); color: var(--muted); flex: none; }
 .note textarea.lined { min-height: 128px; }
 .goal .icon-btn { opacity: 0; transition: opacity .2s; }
+/* goal with a background photo: darkened so the text stays readable */
+.goal.has-photo {
+  min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; border: 0; color: #fff;
+  background: linear-gradient(180deg, rgb(10 12 20 / .25), rgb(10 12 20 / .7)), var(--photo) center / cover;
+}
+.goal.has-photo .task-title { font: 500 20px/1.2 var(--serif); text-shadow: 0 1px 8px rgb(0 0 0 / .4); }
+.goal.has-photo .goal-foot, .goal.has-photo .icon-btn { color: rgb(255 255 255 / .85); }
+.goal.has-photo .check input { border-color: rgb(255 255 255 / .8); }
+.goal.has-photo .bar { background: rgb(255 255 255 / .25); }
+.goal.has-photo .tag { background: rgb(0 0 0 / .4); color: #fff; border-color: rgb(255 255 255 / .55); }
 .goal:hover .icon-btn { opacity: 1; }
 @media (hover: none) { .goal .icon-btn { opacity: .5; } }
 
@@ -524,6 +534,27 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
   .tab { padding: 6px 2px; flex: 1; min-width: 0; }
   .note-date { display: none; }
 }
+
+/* ---------- Today: 2 columns on a laptop, 3 on a wide screen ---------- */
+.today-grid { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-areas: "tasks a" "b a"; }
+.today-grid > :first-child { grid-area: tasks; }
+.today-a { grid-area: a; }
+.today-b { grid-area: b; }
+@media (min-width: 1500px) { .today-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "tasks a b"; } }
+@media (max-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tasks" "a" "b"; } }
+
+/* "This week": planned = faint column, done = coloured stack inside it */
+.wd-plot { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; height: 130px; border-bottom: 1px solid var(--line); }
+.wd-col { position: relative; border: 0; background: none; padding: 0; cursor: pointer; height: 100%; }
+.wd-plan, .wd-stack { position: absolute; left: 18%; right: 18%; bottom: 0; border-radius: 4px 4px 0 0; }
+.wd-plan { background: var(--soft); border: 1px dashed var(--line); border-bottom: 0; }
+.wd-stack { top: 0; display: flex; flex-direction: column-reverse; gap: 2px; }
+.wd-stack i { display: block; flex: none; border-radius: 2px; transform-origin: bottom; animation: grow-y .8s cubic-bezier(.2,.8,.2,1) both; }
+.wd-stack i:last-child { border-radius: 4px 4px 2px 2px; }
+.wd-col:hover .wd-plan { border-color: var(--muted); }
+.wd-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 6px; }
+.wd-days span { text-align: center; font-size: 11px; color: var(--muted); }
+.wd-days span.sel { color: var(--text); font-weight: 600; }
 
 /* ---------- Goals: short-term left, long-term right ---------- */
 .goal-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
@@ -718,9 +749,10 @@ button, a, input, label { touch-action: manipulation; }
   body:not([data-tab="today"]) .top { align-items: center; margin-bottom: 14px; }
   /* Today: tasks first, then the quote, then the rest */
   body[data-tab="today"] #page { display: flex; flex-direction: column; gap: 20px; }
-  body[data-tab="today"] #page > .grid { display: contents; }
+  body[data-tab="today"] #page > .today-grid { display: contents; }
   body[data-tab="today"] .hero { order: 1; margin-bottom: 0; }
-  body[data-tab="today"] #page > .grid > .stack { order: 2; }
+  body[data-tab="today"] .today-a { order: 2; }
+  body[data-tab="today"] .today-b { order: 3; }
   /* Goals: title gets the full width, buttons go under it */
   .goal > .row { flex-wrap: wrap; row-gap: 0; }
   .goal > .row > .check { flex-basis: 100%; }

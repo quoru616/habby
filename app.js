@@ -13,6 +13,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+  nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
@@ -359,6 +361,34 @@ function habitsMiniCard(d) {
   </section>`;
 }
 
+// What got done each day this week: tasks, habits and routine items, against what was planned.
+function weekDoneCard(d) {
+  const mon = addDays(d, -((parse(d).getDay() + 6) % 7)), today = todayISO();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(day => {
+    const tasks = state.days[day]?.tasks ?? [], log = state.habitLog[day];
+    const routine = eventsOn(day).filter(e => !e.yearly);
+    const kinds = [
+      { done: tasks.filter(t => t.done).length, plan: tasks.length },
+      { done: log?.done.length ?? 0, plan: log?.total ?? (day <= today ? state.habits.length : 0) },
+      { done: routine.filter(e => evDone(day, e.id)).length, plan: routine.length },
+    ];
+    return { day, kinds, done: kinds.reduce((a, k) => a + k.done, 0), plan: kinds.reduce((a, k) => a + k.plan, 0) };
+  });
+  const max = Math.max(1, ...days.map(x => Math.max(x.plan, x.done)));
+  const past = days.filter(x => x.day <= today), plan = past.reduce((a, x) => a + x.plan, 0), done = past.reduce((a, x) => a + x.done, 0);
+  const names = ['Tasks', 'Habits', 'Routine'];
+  const sum = k => past.reduce((a, x) => a + x.kinds[k].done, 0) + '/' + past.reduce((a, x) => a + x.kinds[k].plan, 0);
+  return `<section class="card wd-card">
+    ${cardHead('This week', `<span class="muted small">${plan ? Math.round(done / plan * 100) + '% done' : 'Nothing planned yet'}</span>`)}
+    <div class="wd-plot">${days.map(x => `<button class="wd-col${x.day === today ? ' today' : ''}" data-act="open-review" data-date="${x.day}" title="${fmt(x.day, { weekday: 'long', day: 'numeric', month: 'short' })}: ${x.done} of ${x.plan} done">
+      <span class="wd-plan" style="height:${x.plan / max * 100}%"></span>
+      <span class="wd-stack">${x.kinds.map((k, i) => k.done ? `<i style="height:${k.done / max * 100}%;background:var(--s${i + 1})"></i>` : '').join('')}</span>
+    </button>`).join('')}</div>
+    <div class="wd-days">${days.map(x => `<span class="${x.day === today ? 'sel' : ''}">${fmt(x.day, { weekday: 'short' }).slice(0, 2)}</span>`).join('')}</div>
+    <div class="wc-legend">${names.map((n, i) => `<div><span class="k"><i style="background:var(--s${i + 1})"></i>${n}</span><span class="v">${sum(i)}</span></div>`).join('')}</div>
+  </section>`;
+}
+
 function renderToday() {
   const d = ui.day;
   const focus = review(addDays(d, -1)).focus?.trim();
@@ -369,12 +399,15 @@ function renderToday() {
       <span class="hand">${esc(todayQuote())}</span>
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : 'Write tomorrow\'s focus in the evening Review'} ${ICON.next}</span>
     </a>
-    <div class="grid">
+    <div class="today-grid">
       ${tasksCard(d)}
-      <div class="stack">
+      <div class="stack today-a">
         ${progressCard(d)}
         ${habitsMiniCard(d)}
         ${scheduleCard(d)}
+      </div>
+      <div class="stack today-b">
+        ${weekDoneCard(d)}
         ${upcomingCard(d)}
         ${goalsMiniCard()}
       </div>
@@ -660,13 +693,15 @@ function tpUpdate(tp) {
 // ---------- Goals ----------
 function goalCard(g) {
   const p = goalProgress(g);
-  return `<section class="card goal">
+  return `<section class="card goal${g.photo ? ' has-photo' : ''}"${g.photo ? ` style="--photo:url('${g.photo}')"` : ''}>
     <div class="row">
       <label class="check grow ${g.done ? 'done' : ''}${just('g' + g.id)}">
         <input type="checkbox" data-act="toggle-goal" data-id="${g.id}" ${g.done ? 'checked' : ''}>
         <span class="task-title">${esc(g.title)}</span>
       </label>
       <button class="icon-btn" data-act="rename-goal" data-id="${g.id}" title="Rename">${ICON.edit}</button>
+      ${g.photo ? `<button class="icon-btn" data-act="goal-nophoto" data-id="${g.id}" title="Remove background">${ICON.nophoto}</button>`
+        : `<button class="icon-btn" data-act="goal-photo" data-id="${g.id}" title="Add a background photo">${ICON.photo}</button>`}
       ${datePicker({ value: g.deadline || '', act: 'goal-deadline', id: g.id, icon: true, right: true })}
       ${g.done ? '' : `<button class="icon-btn" data-act="move-goal" data-id="${g.id}" title="Move to ${horizon(g) === 'short' ? 'long' : 'short'}-term">⇅</button>`}
       <button class="icon-btn danger" data-act="delete-goal" data-id="${g.id}" title="Delete">${ICON.del}</button>
@@ -1248,6 +1283,8 @@ const actions = {
     state.notes = state.notes.filter(n => n.id !== el.dataset.id);
     commit();
   },
+  'goal-photo'(el) { ui.photoGoal = el.dataset.id; document.getElementById('goal-file').click(); },
+  'goal-nophoto'(el) { delete state.goals.find(g => g.id === el.dataset.id).photo; commit(); },
   'rename-goal'(el) {
     const g = state.goals.find(g => g.id === el.dataset.id);
     const v = ask('Rename goal', g.title);
@@ -1407,17 +1444,29 @@ document.addEventListener('submit', e => {
 });
 
 // ---------- restore a backup ----------
+// Picture → JPEG data URL, centre-cropped to w×h, small enough to live inside the synced data.
+async function shrinkImage(file, w, h, q) {
+  const img = await createImageBitmap(file), c = document.createElement('canvas');
+  const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k;
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', q);
+}
+document.getElementById('goal-file').addEventListener('change', async e => {
+  const file = e.target.files[0], g = state.goals.find(g => g.id === ui.photoGoal);
+  e.target.value = '';
+  if (!file || !g) return;
+  try { g.photo = await shrinkImage(file, 720, 400, 0.72); commit(); }
+  catch { alert('Could not read this picture. Try a JPG or PNG.'); }
+});
+
 // Profile photo: cropped to a small square so it stays light inside the synced data.
 document.getElementById('pf-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
   try {
-    const img = await createImageBitmap(file);
-    const side = Math.min(img.width, img.height), c = document.createElement('canvas');
-    c.width = c.height = 192;
-    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
-    ui.pfPhoto = c.toDataURL('image/jpeg', 0.85);
+    ui.pfPhoto = await shrinkImage(file, 192, 192, 0.85);
     paintProfilePreview();
   } catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
