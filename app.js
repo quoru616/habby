@@ -223,7 +223,7 @@ function tasksCard(d) {
   const tasks = dayTasks(d);
   // Offer to copy the last day that had tasks (looks back two weeks).
   let copyFrom = null;
-  if (!tasks.length) {
+  if (!tasks.length && !state.days[d]?.noCopy) {
     for (let i = 1; i <= 14 && !copyFrom; i++) {
       const prev = addDays(d, -i);
       if (state.days[prev]?.tasks.length) copyFrom = prev;
@@ -264,7 +264,7 @@ function tasksCard(d) {
       <button class="btn">Add</button>
     </form>
     <div class="chips">
-      ${copyFrom ? `<button class="chip" data-act="copy-day" data-from="${copyFrom}">Copy tasks from ${fmt(copyFrom, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
+      ${copyFrom ? `<span class="chip chip-x"><button data-act="copy-day" data-from="${copyFrom}">Copy tasks from ${fmt(copyFrom, { weekday: 'short', day: 'numeric', month: 'short' })}</button><button data-act="no-copy" title="Hide" aria-label="Hide">✕</button></span>` : ''}
     </div>
   </section>`;
 }
@@ -1127,6 +1127,7 @@ const actions = {
     t.subtasks = t.subtasks.filter(s => s.id !== el.dataset.sub);
     commit();
   },
+  'no-copy'() { (state.days[ui.day] ??= { tasks: [] }).noCopy = true; commit(); },
   'copy-day'(el) {
     const copy = state.days[el.dataset.from].tasks.map(t => ({
       ...newTask(t.title),

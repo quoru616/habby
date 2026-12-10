@@ -163,6 +163,10 @@ textarea { width: 100%; resize: vertical; min-height: 72px; }
   padding: 3px 12px; cursor: pointer; color: var(--muted); font-size: 13px;
 }
 .chip:hover { color: var(--accent); border-color: var(--accent); }
+.chip-x { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.chip-x button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.chip-x button + button { padding: 0 6px; margin-left: 4px; border-left: 1px dashed var(--line); opacity: .7; }
+.chip-x button:hover { color: var(--accent); opacity: 1; }
 
 /* ---------- checkboxes: thin circles that fill with ink ---------- */
 .check { display: flex; align-items: center; gap: 12px; cursor: pointer; min-width: 0; }
