@@ -14,6 +14,7 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
   nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
@@ -71,6 +72,9 @@ function applyRemote(data) { state = { ...Store.empty(), ...data }; Store.save(s
 const dayTasks = date => (state.days[date] ??= { tasks: [] }).tasks;
 const findTask = (date, id) => dayTasks(date).find(t => t.id === id);
 const review = date => (state.reviews[date] ??= {});
+// dayInfo[date] = { fav?: true, photo?: 480×360 JPEG data URL } — favourite days and a photo for the day
+const dayInfo = date => state.dayInfo?.[date] ?? {};
+const favBtn = date => `<button class="icon-btn fav-btn${dayInfo(date).fav ? ' on' : ''}${just('fav' + date)}" data-act="toggle-fav" data-date="${date}" title="${dayInfo(date).fav ? 'One of my favourite days' : 'Mark as a favourite day'}">${ICON.heart}</button>`;
 // Ticks for calendar items, per day: eventLog[date][eventId] = { done?, why? } ("why" = reason it did not happen).
 const evLog = (date, id) => ((state.eventLog ??= {})[date] ??= {})[id] ??= {};
 const evDone = (date, id) => !!state.eventLog?.[date]?.[id]?.done;
@@ -588,9 +592,11 @@ function renderCalendar() {
         ${cells.map((d, i) => {
           if (!d) return '<span class="cal-day empty"></span>';
           const ev = eventsOn(d);
-          const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend'].filter(Boolean).join(' ');
-          return `<button class="${cls}" data-act="cal-pick" data-date="${d}">
+          const info = dayInfo(d);
+          const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
+          return `<button class="${cls}" data-act="cal-pick" data-date="${d}"${info.photo ? ` style="--photo:url('${info.photo}')"` : ''}>
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
+            ${info.fav ? `<span class="cal-fav" title="Favourite day">${ICON.heart}</span>` : ''}
             ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
             <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
@@ -601,9 +607,14 @@ function renderCalendar() {
 
     <div class="stack">
       <section class="card">
+        ${dayInfo(sel).photo ? `<img class="day-photo" src="${dayInfo(sel).photo}" alt="">` : ''}
         <div class="day-big">
           <span class="day-num">${parse(sel).getDate()}</span>
-          <span><span class="eyebrow">${fmt(sel, { weekday: 'long' })}</span><br><span class="muted">${fmt(sel, { month: 'long', year: 'numeric' })}</span></span>
+          <span class="grow"><span class="eyebrow">${fmt(sel, { weekday: 'long' })}</span><br><span class="muted">${fmt(sel, { month: 'long', year: 'numeric' })}</span></span>
+          ${favBtn(sel)}
+          ${dayInfo(sel).photo
+            ? `<button class="icon-btn" data-act="day-nophoto" data-date="${sel}" title="Remove the photo">${ICON.nophoto}</button>`
+            : `<button class="icon-btn" data-act="day-photo" data-date="${sel}" title="Add a photo to this day">${ICON.photo}</button>`}
         </div>
         ${selEvents.length ? selEvents.map(e => `<div class="list-row">
             ${evCheck(sel, e)}
@@ -1020,7 +1031,7 @@ function renderReview() {
           <div class="eyebrow">Evening review</div>
           <h2 class="journal-date">${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
         </div>
-        ${dateNav(d, 'rday')}
+        <div class="row">${favBtn(d)}${dateNav(d, 'rday')}</div>
       </div>
       <label class="q-label"><span class="q-n">01</span>How did the day feel?</label>
       <div class="rate">
@@ -1319,6 +1330,13 @@ const actions = {
     ui.photoRatio = Math.min(4, Math.max(1.6, el.closest('.goal').getBoundingClientRect().width / 190));
     document.getElementById('goal-file').click();
   },
+  'toggle-fav'(el) {
+    const i = ((state.dayInfo ??= {})[el.dataset.date] ??= {});
+    if (i.fav) delete i.fav; else { i.fav = true; ui.just = 'fav' + el.dataset.date; }
+    commit();
+  },
+  'day-photo'(el) { ui.photoDay = el.dataset.date; document.getElementById('day-file').click(); },
+  'day-nophoto'(el) { delete state.dayInfo[el.dataset.date].photo; commit(); },
   'goal-nophoto'(el) { delete state.goals.find(g => g.id === el.dataset.id).photo; commit(); },
   'rename-goal'(el) {
     const g = state.goals.find(g => g.id === el.dataset.id);
@@ -1557,6 +1575,16 @@ document.getElementById('goal-file').addEventListener('change', async e => {
   e.target.value = '';
   if (!file || !g) return;
   try { const p = await cropImage(file, 1000, Math.round(1000 / (ui.photoRatio || 2.5)), 0.72); if (p) { g.photo = p; commit(); } }
+  catch { alert('Could not read this picture. Try a JPG or PNG.'); }
+});
+
+// A photo for a calendar day (a friend's birthday, a trip…). 480×360 keeps it ~20–40 KB.
+// shortcut: photos live inside the one synced JSON, fine for dozens; move to Supabase Storage if it grows past a few MB.
+document.getElementById('day-file').addEventListener('change', async e => {
+  const file = e.target.files[0], d = ui.photoDay;
+  e.target.value = '';
+  if (!file || !d) return;
+  try { const p = await cropImage(file, 480, 360, 0.72); if (p) { ((state.dayInfo ??= {})[d] ??= {}).photo = p; commit(); } }
   catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 

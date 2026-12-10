@@ -474,6 +474,21 @@ button.gcell:hover { transform: scale(1.35); }
 .hand-circle path { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; }
 .cal-card .cal-ev { background: transparent; border-left: 2px solid var(--c); border-radius: 0; padding: 0 0 0 6px; color: var(--text); }
 .day-big { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+/* favourite days and day photos */
+.fav-btn.on { color: var(--accent); }
+.fav-btn.on svg path { fill: currentColor; }
+.fav-btn.just svg { animation: pop .45s ease; }
+.cal-fav { position: absolute; top: 6px; right: 6px; width: 14px; height: 14px; color: var(--accent); }
+.cal-fav svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
+.cal-card .cal-day { position: relative; }
+.cal-card .cal-day.has-photo { background: linear-gradient(180deg, rgb(10 12 20 / .15), rgb(10 12 20 / .6)), var(--photo) center / cover; }
+.cal-card .cal-day.has-photo .num, .cal-card .cal-day.has-photo .cal-ev, .cal-card .cal-day.has-photo .cal-time { color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .5); }
+.cal-day.has-photo .cal-fav { color: #fff; }
+.day-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; margin-bottom: 14px; }
+@media (max-width: 760px) {
+  .cal-fav { top: 3px; right: 3px; width: 9px; height: 9px; }
+  .day-photo { aspect-ratio: 16 / 9; }
+}
 .day-num { font: 400 54px/1 var(--serif); }
 @media (max-width: 760px) {
   .cal-card .cal-day { min-height: 0; aspect-ratio: 1; padding: 4px; align-items: center; }
