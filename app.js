@@ -392,7 +392,7 @@ function weekDoneCard(d) {
 function renderToday() {
   const d = ui.day;
   // Old reviews had a focus for tomorrow; now the next day's advice comes from Claude's notes.
-  const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0];
+  const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0].replace(/^[•\-*\s]+/, '');
   return `
     <a class="hero" href="#review" data-act="review-yesterday">
       ${doodle()}
@@ -1016,6 +1016,11 @@ function renderReview() {
       ${field('02', 'good', 'What went well?', 'write freely…')}
       ${field('03', 'wrong', 'What went wrong?', 'just what happened…')}
       ${field('04', 'change', 'What would you change?', 'be honest, not harsh…')}
+      <label class="check ready-check${just('ready' + d)}">
+        <input type="checkbox" data-act="review-ready" ${r.ready ? 'checked' : ''}>
+        <span>I've written about my day. Claude can look at it.</span>
+      </label>
+      ${r.ready && !r.claude?.trim() ? '<div class="ready-hint hand">Now write «розбери день» to your Habby bot in Telegram. The advice will appear below in Notes from Claude.</div>' : ''}
       <div class="muted small">Saved as you write.</div>
     </section>
     ${weekChart(d)}
@@ -1308,6 +1313,7 @@ const actions = {
     commit();
   },
 
+  'review-ready'() { const r = review(ui.reviewDay); r.ready = !r.ready; ui.just = 'ready' + ui.reviewDay; commit(); },
   'add-focus'() {
     dayTasks(addDays(ui.reviewDay, 1)).push(newTask(review(ui.reviewDay).focus.trim()));
     save();
@@ -1445,19 +1451,64 @@ document.addEventListener('submit', e => {
 });
 
 // ---------- restore a backup ----------
-// Picture → JPEG data URL, centre-cropped to w×h, small enough to live inside the synced data.
-async function shrinkImage(file, w, h, q) {
-  const img = await createImageBitmap(file), c = document.createElement('canvas');
-  const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k;
-  c.width = w; c.height = h;
-  c.getContext('2d').drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, w, h);
-  return c.toDataURL('image/jpeg', q);
+// Choose which part of a picture to keep: drag to move, slider (or wheel) to zoom.
+// Resolves to a w×h JPEG data URL, or null if cancelled. Small enough to live inside the synced data.
+function cropImage(file, w, h, q, round = false) {
+  return new Promise(async (resolve, reject) => {
+    let img;
+    try { img = await createImageBitmap(file); } catch (err) { return reject(err); }
+    const dlg = document.getElementById('crop-dialog'), box = dlg.querySelector('.crop-box'), pic = box.querySelector('img');
+    const zoomEl = dlg.querySelector('input[type=range]');
+    box.classList.toggle('round', round);
+    box.style.aspectRatio = `${w} / ${h}`;
+    const url = URL.createObjectURL(file);
+    pic.src = url;
+    dlg.showModal();
+    const V = box.clientWidth, H = box.clientHeight, base = Math.max(V / img.width, H / img.height);
+    let zoom = 1, x = 0, y = 0, finished = false;
+    const scale = () => base * zoom;
+    const paint = () => {
+      x = Math.min(0, Math.max(V - img.width * scale(), x));
+      y = Math.min(0, Math.max(H - img.height * scale(), y));
+      pic.style.width = img.width * scale() + 'px';
+      pic.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    // keep the point under the centre of the frame in place while zooming
+    const setZoom = z => {
+      const cx = (V / 2 - x) / scale(), cy = (H / 2 - y) / scale();
+      zoom = Math.min(4, Math.max(1, z));
+      x = V / 2 - cx * scale(); y = H / 2 - cy * scale();
+      zoomEl.value = zoom; paint();
+    };
+    x = (V - img.width * base) / 2; y = (H - img.height * base) / 2; zoomEl.value = 1; paint();
+
+    let drag = null;
+    box.onpointerdown = e => { drag = { px: e.clientX, py: e.clientY, x, y }; box.setPointerCapture(e.pointerId); };
+    box.onpointermove = e => { if (!drag) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; paint(); };
+    box.onpointerup = box.onpointercancel = () => { drag = null; };
+    box.onwheel = e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); };
+    zoomEl.oninput = () => setZoom(+zoomEl.value);
+
+    const done = ok => {
+      if (finished) return;
+      finished = true;
+      dlg.close(); URL.revokeObjectURL(url);
+      if (!ok) return resolve(null);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, -x / scale(), -y / scale(), V / scale(), H / scale(), 0, 0, w, h);
+      resolve(c.toDataURL('image/jpeg', q));
+    };
+    dlg.querySelector('[data-crop="ok"]').onclick = () => done(true);
+    dlg.querySelector('[data-crop="cancel"]').onclick = () => done(false);
+    dlg.onclose = () => done(false); // Esc
+  });
 }
 document.getElementById('goal-file').addEventListener('change', async e => {
   const file = e.target.files[0], g = state.goals.find(g => g.id === ui.photoGoal);
   e.target.value = '';
   if (!file || !g) return;
-  try { g.photo = await shrinkImage(file, 720, 400, 0.72); commit(); }
+  try { const p = await cropImage(file, 720, 400, 0.72); if (p) { g.photo = p; commit(); } }
   catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 
@@ -1467,8 +1518,8 @@ document.getElementById('pf-file').addEventListener('change', async e => {
   e.target.value = '';
   if (!file) return;
   try {
-    ui.pfPhoto = await shrinkImage(file, 192, 192, 0.85);
-    paintProfilePreview();
+    const p = await cropImage(file, 192, 192, 0.85, true);
+    if (p) { ui.pfPhoto = p; paintProfilePreview(); }
   } catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 

@@ -122,6 +122,14 @@
       </div>
     </form>
   </dialog>
+  <dialog id="crop-dialog" class="sync-dialog crop-dialog">
+    <div class="card">
+      <div class="card-head"><h2>Choose the part to keep</h2></div>
+      <div class="crop-box"><img alt=""></div>
+      <label class="crop-zoom"><span class="eyebrow muted">Zoom</span><input type="range" min="1" max="4" step="0.01" value="1"></label>
+      <div class="row crop-btns"><button class="btn ghost" type="button" data-crop="cancel">Cancel</button><button class="btn" type="button" data-crop="ok">Use photo</button></div>
+    </div>
+  </dialog>
   <script src="config.js"></script>
   <script src="store.js"></script>
   <script src="app.js"></script>

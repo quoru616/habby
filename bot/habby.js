@@ -1,6 +1,8 @@
 // Habby from the Telegram bot (Claude Code): read and change the dashboard in Supabase.
 // Run in this folder with Bun (it reads .env here by itself):
 //   bun habby.js today [YYYY-MM-DD]
+//   bun habby.js day [YYYY-MM-DD]                              everything about a day + the 7 days before, to give advice
+//   bun habby.js advise --text "advice" [--date]               save advice into that day's Review ("Notes from Claude")
 //   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM]
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
@@ -114,6 +116,35 @@ switch (cmd) {
     if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
     break;
   }
+  case 'day': {
+    const d = pos[0] || date, r = data.reviews[d] ?? {};
+    const tasks = data.days[d]?.tasks ?? [], log = data.habitLog[d] ?? { done: [] }, elog = data.eventLog?.[d] ?? {};
+    const ev = eventsOn(data, d).filter(e => !e.yearly);
+    const tracked = Object.keys(data.days).concat(Object.keys(data.habitLog), Object.keys(data.reviews), Object.keys(data.eventLog ?? {})).filter(x => x <= d);
+    console.log(`Habby day ${d} (${new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long' })}). Days with any data so far: ${new Set(tracked).size}.`);
+    console.log(`Review: ${r.ready ? 'marked READY for advice' : 'not marked ready'}; rating ${r.rating ?? r.mood ?? '—'}/5`);
+    for (const [k, q] of [['good', 'What went well'], ['wrong', 'What went wrong'], ['change', 'What would you change']]) if (r[k]?.trim()) console.log(`  ${q}: ${r[k].trim()}`);
+    if (r.claude?.trim()) console.log(`  Advice already written: ${r.claude.trim()}`);
+    console.log('Tasks:' + (tasks.length ? '' : ' none'));
+    tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.spent ? ` · ${t.spent} min${t.at ? ' from ' + t.at : ''}` : ''}${t.subtasks?.length ? ` (${t.subtasks.filter(s => s.done).length}/${t.subtasks.length} subtasks)` : ''}`));
+    if (ev.length) { console.log('Routine (calendar):'); ev.forEach(e => console.log(`  [${elog[e.id]?.done ? 'x' : ' '}] ${e.time || 'all day'} ${e.title}${!elog[e.id]?.done && elog[e.id]?.why ? ' — why not: ' + elog[e.id].why : ''}`)); }
+    if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}${log.time?.[h.id]?.spent ? ' ' + log.time[h.id].spent + ' min' : ''}`).join(', '));
+    console.log('Previous 7 days (tasks / habits / routine done, rating, reasons):');
+    for (let k = 7; k >= 1; k--) {
+      const p = new Date(Date.parse(d) - k * 864e5).toISOString().slice(0, 10);
+      const pt = data.days[p]?.tasks ?? [], pl = data.habitLog[p], pe = eventsOn(data, p).filter(e => !e.yearly), plog = data.eventLog?.[p] ?? {};
+      const whys = pe.filter(e => !plog[e.id]?.done && plog[e.id]?.why).map(e => `${e.title}: ${plog[e.id].why}`);
+      console.log(`  ${p}: ${pt.filter(t => t.done).length}/${pt.length} · ${pl?.done.length ?? 0}/${pl?.total ?? data.habits.length} · ${pe.filter(e => plog[e.id]?.done).length}/${pe.length} · ${data.reviews[p]?.rating ?? '—'}${whys.length ? ' · ' + whys.join('; ') : ''}`);
+    }
+    break;
+  }
+  case 'advise': {
+    if (typeof flags.text !== 'string' || !flags.text.trim()) fail('Usage: advise --text "advice" [--date YYYY-MM-DD]');
+    (data.reviews[date] ??= {}).claude = flags.text.replace(/\\n/g, '\n').trim(); // a typed \n becomes a new line
+    await save(row);
+    console.log(`Saved advice to the Review of ${date}.`);
+    break;
+  }
   case 'add': {
     if (!title) fail('Give a title');
     const t = { id: uid(), title, done: false, subtasks: [], ...(flags.remind ? { remind: flags.remind } : {}) };
@@ -179,5 +210,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, add, remind, done, why, note, time, event');
+    fail('Commands: today, day, advise, add, remind, done, why, note, time, event');
 }
