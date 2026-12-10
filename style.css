@@ -64,12 +64,14 @@ a { color: var(--accent); }
 .sync-dialog label.eyebrow { display: block; margin-bottom: 6px; }
 .ready-check { margin: 6px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .ready-hint { color: var(--accent); font-size: 18px; line-height: 1.25; margin: -2px 0 10px 33px; }
-.crop-dialog { width: min(440px, calc(100% - 24px)); }
-.crop-box { position: relative; overflow: hidden; border-radius: 12px; background: #111; cursor: grab; touch-action: none; user-select: none; }
-.crop-box:active { cursor: grabbing; }
-.crop-box img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
-/* round avatars: dim everything outside the circle */
-.crop-box.round::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgb(0 0 0 / .5); pointer-events: none; }
+.sync-dialog.crop-dialog { width: min(720px, calc(100% - 24px)); }
+.crop-stage { display: flex; justify-content: center; }
+.crop-box { position: relative; overflow: hidden; border-radius: 8px; background: #111; touch-action: none; user-select: none; }
+.crop-box img { display: block; width: 100%; height: 100%; pointer-events: none; }
+/* the frame: what stays visible; everything outside is dimmed */
+.crop-sel { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgb(0 0 0 / .55); cursor: move; touch-action: none; }
+.crop-sel.round { border-radius: 50%; }
+.crop-handle { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); cursor: nwse-resize; }
 .crop-zoom { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
 .crop-zoom input { flex: 1; accent-color: var(--accent); }
 .crop-btns { justify-content: flex-end; margin-top: 10px; }

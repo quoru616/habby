@@ -1451,43 +1451,52 @@ document.addEventListener('submit', e => {
 });
 
 // ---------- restore a backup ----------
-// Choose which part of a picture to keep: drag to move, slider (or wheel) to zoom.
+// Choose which part of a picture to keep: the whole photo is shown, the frame marks what will be visible.
+// Drag the frame to move it; the corner handle, slider or wheel changes its size.
 // Resolves to a w×h JPEG data URL, or null if cancelled. Small enough to live inside the synced data.
 function cropImage(file, w, h, q, round = false) {
   return new Promise(async (resolve, reject) => {
     let img;
     try { img = await createImageBitmap(file); } catch (err) { return reject(err); }
     const dlg = document.getElementById('crop-dialog'), box = dlg.querySelector('.crop-box'), pic = box.querySelector('img');
-    const zoomEl = dlg.querySelector('input[type=range]');
-    box.classList.toggle('round', round);
-    box.style.aspectRatio = `${w} / ${h}`;
+    const sel = box.querySelector('.crop-sel'), sizeEl = dlg.querySelector('input[type=range]');
+    sel.classList.toggle('round', round);
     const url = URL.createObjectURL(file);
     pic.src = url;
+    box.style.width = box.style.height = '';
     dlg.showModal();
-    const V = box.clientWidth, H = box.clientHeight, base = Math.max(V / img.width, H / img.height);
-    let zoom = 1, x = 0, y = 0, finished = false;
-    const scale = () => base * zoom;
+    // fit the whole photo into the dialog
+    const s = Math.min(box.parentElement.clientWidth / img.width, Math.min(innerHeight * 0.6, 560) / img.height);
+    const W = img.width * s, H = img.height * s, r = w / h;
+    box.style.width = W + 'px'; box.style.height = H + 'px';
+    const maxW = Math.min(W, H * r);
+    let sw = maxW, sx = (W - sw) / 2, sy = (H - sw / r) / 2, finished = false;
     const paint = () => {
-      x = Math.min(0, Math.max(V - img.width * scale(), x));
-      y = Math.min(0, Math.max(H - img.height * scale(), y));
-      pic.style.width = img.width * scale() + 'px';
-      pic.style.transform = `translate(${x}px, ${y}px)`;
+      sw = Math.min(maxW, Math.max(maxW * 0.15, sw));
+      sx = Math.min(W - sw, Math.max(0, sx)); sy = Math.min(H - sw / r, Math.max(0, sy));
+      Object.assign(sel.style, { left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sw / r + 'px' });
+      sizeEl.value = sw / maxW;
     };
-    // keep the point under the centre of the frame in place while zooming
-    const setZoom = z => {
-      const cx = (V / 2 - x) / scale(), cy = (H / 2 - y) / scale();
-      zoom = Math.min(4, Math.max(1, z));
-      x = V / 2 - cx * scale(); y = H / 2 - cy * scale();
-      zoomEl.value = zoom; paint();
-    };
-    x = (V - img.width * base) / 2; y = (H - img.height * base) / 2; zoomEl.value = 1; paint();
+    // resize around the frame's centre
+    const resize = nw => { const cx = sx + sw / 2, cy = sy + sw / r / 2; sw = Math.min(maxW, Math.max(maxW * 0.15, nw)); sx = cx - sw / 2; sy = cy - sw / r / 2; paint(); };
+    paint();
 
     let drag = null;
-    box.onpointerdown = e => { drag = { px: e.clientX, py: e.clientY, x, y }; box.setPointerCapture(e.pointerId); };
-    box.onpointermove = e => { if (!drag) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; paint(); };
-    box.onpointerup = box.onpointercancel = () => { drag = null; };
-    box.onwheel = e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); };
-    zoomEl.oninput = () => setZoom(+zoomEl.value);
+    sel.onpointerdown = e => {
+      e.preventDefault();
+      drag = { px: e.clientX, py: e.clientY, sx, sy, sw, corner: e.target.classList.contains('crop-handle') };
+      sel.setPointerCapture(e.pointerId);
+    };
+    sel.onpointermove = e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.px, dy = e.clientY - drag.py;
+      if (drag.corner) { sw = Math.min(drag.sw + Math.max(dx, dy * r), W - drag.sx, (H - drag.sy) * r); sx = drag.sx; sy = drag.sy; }
+      else { sx = drag.sx + dx; sy = drag.sy + dy; }
+      paint();
+    };
+    sel.onpointerup = sel.onpointercancel = () => { drag = null; };
+    box.onwheel = e => { e.preventDefault(); resize(sw * (e.deltaY < 0 ? 1 / 1.08 : 1.08)); };
+    sizeEl.oninput = () => resize(+sizeEl.value * maxW);
 
     const done = ok => {
       if (finished) return;
@@ -1496,7 +1505,7 @@ function cropImage(file, w, h, q, round = false) {
       if (!ok) return resolve(null);
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
-      c.getContext('2d').drawImage(img, -x / scale(), -y / scale(), V / scale(), H / scale(), 0, 0, w, h);
+      c.getContext('2d').drawImage(img, sx / s, sy / s, sw / s, sw / r / s, 0, 0, w, h);
       resolve(c.toDataURL('image/jpeg', q));
     };
     dlg.querySelector('[data-crop="ok"]').onclick = () => done(true);
