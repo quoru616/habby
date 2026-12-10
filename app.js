@@ -16,6 +16,8 @@ const ICON = {
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path pathLength="1" d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
   nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
@@ -1227,6 +1229,12 @@ const actions = {
     const v = ask('Rename habit', h.title);
     if (v) { h.title = v; commit(); }
   },
+  'move-habit'(el) {
+    const i = state.habits.findIndex(h => h.id === el.dataset.id), j = i + +el.dataset.step;
+    if (j < 0 || j >= state.habits.length) return;
+    [state.habits[i], state.habits[j]] = [state.habits[j], state.habits[i]];
+    commit();
+  },
   'delete-habit'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
     if (!confirm(`Delete habit "${h.title}"? Past days keep their streak.`)) return;
@@ -1371,6 +1379,85 @@ document.addEventListener('click', e => {
   const result = fn(el);
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
+
+// ---------- press and hold a habit: menu (rename, move, delete), or drag it up/down ----------
+// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list).
+let press = null;
+const noScroll = e => e.preventDefault();
+function closeHabitMenu() { document.querySelector('.habit-menu')?.remove(); }
+function openHabitMenu(el) {
+  closeHabitMenu();
+  const id = el.dataset.id, i = state.habits.findIndex(h => h.id === id), r = el.getBoundingClientRect();
+  const m = document.createElement('div');
+  m.className = 'habit-menu';
+  m.innerHTML = `<button data-act="rename-habit" data-id="${id}">${ICON.edit}Rename</button>
+    ${i > 0 ? `<button data-act="move-habit" data-id="${id}" data-step="-1">${ICON.up}Move up</button>` : ''}
+    ${i < state.habits.length - 1 ? `<button data-act="move-habit" data-id="${id}" data-step="1">${ICON.down}Move down</button>` : ''}
+    <button class="danger" data-act="delete-habit" data-id="${id}">${ICON.del}Delete</button>`;
+  document.body.append(m);
+  const below = r.bottom + 6 + m.offsetHeight < innerHeight;
+  m.style.left = Math.min(Math.max(8, r.left + 12), innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
+}
+function endPress() {
+  if (!press) return;
+  clearTimeout(press.timer);
+  document.removeEventListener('touchmove', noScroll);
+  press.el.classList.remove('lifted');
+  if (press.row) { press.row.classList.remove('dragging'); press.row.style.transform = ''; }
+  press = null;
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.habit-menu')) closeHabitMenu();
+  const el = e.target.closest('[data-act="toggle-habit"]');
+  if (!el || e.button) return;
+  press = { el, x: e.clientX, y: e.clientY, startY: e.clientY, lifted: false, row: null };
+  press.timer = setTimeout(() => {
+    press.lifted = true;
+    el.classList.add('lifted');
+    navigator.vibrate?.(12);
+    document.addEventListener('touchmove', noScroll, { passive: false }); // the page must not scroll while dragging
+  }, 450);
+});
+document.addEventListener('pointermove', e => {
+  if (!press) return;
+  if (!press.lifted) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) endPress(); return; } // a scroll, not a hold
+  const list = press.el.closest('.habits');
+  if (!list) return; // Today's pills: menu only
+  if (!press.row) {
+    if (Math.abs(e.clientY - press.y) < 6) return;
+    press.row = press.el.parentElement;
+    press.row.classList.add('dragging');
+  }
+  const row = press.row, dy = () => e.clientY - press.startY;
+  const top = () => row.getBoundingClientRect().top - dy();
+  const prev = row.previousElementSibling, next = row.nextElementSibling;
+  const mid = n => { const b = n.getBoundingClientRect(); return b.top + b.height / 2; };
+  const before = top();
+  if (prev && e.clientY < mid(prev)) list.insertBefore(row, prev);
+  else if (next && e.clientY > mid(next)) list.insertBefore(next, row);
+  press.startY += top() - before;
+  row.style.transform = `translateY(${dy()}px)`;
+});
+document.addEventListener('pointerup', () => {
+  if (!press) return;
+  const { lifted, row, el } = press;
+  endPress();
+  if (!lifted) return;
+  suppressClick = true; // the click that follows must not tick the habit
+  if (row) {
+    const order = [...row.parentElement.querySelectorAll('[data-act="toggle-habit"]')].map(b => b.dataset.id);
+    state.habits.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    commit();
+  } else openHabitMenu(el);
+});
+document.addEventListener('pointercancel', endPress);
+let suppressClick = false;
+document.addEventListener('click', e => {
+  if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
+  if (e.target.closest('.habit-menu [data-act]')) setTimeout(closeHabitMenu);
+}, true);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"]')) e.preventDefault(); });
 
 // Date pickers on Today and Review
 document.addEventListener('change', e => {
