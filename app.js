@@ -1020,7 +1020,9 @@ function renderReview() {
         <input type="checkbox" data-act="review-ready" ${r.ready ? 'checked' : ''}>
         <span>I've written about my day. Claude can look at it.</span>
       </label>
-      ${r.ready && !r.claude?.trim() ? '<div class="ready-hint hand">Now write «розбери день» to your Habby bot in Telegram. The advice will appear below in Notes from Claude.</div>' : ''}
+      ${r.ready && !r.claude?.trim() ? (botLink(d)
+        ? `<div class="ready-hint hand">Telegram opens with «розбери день» ready: just press Send. <a href="${botLink(d)}" target="_blank" rel="noopener">Open again</a>. The advice will appear below.</div>`
+        : '<div class="ready-hint hand">Now write «розбери день» to your Habby bot in Telegram. The advice will appear below in Notes from Claude.</div>') : ''}
       <div class="muted small">Saved as you write.</div>
     </section>
     ${weekChart(d)}
@@ -1318,7 +1320,11 @@ const actions = {
     commit();
   },
 
-  'review-ready'() { const r = review(ui.reviewDay); r.ready = !r.ready; ui.just = 'ready' + ui.reviewDay; commit(); },
+  'review-ready'() {
+    const r = review(ui.reviewDay); r.ready = !r.ready; ui.just = 'ready' + ui.reviewDay; commit();
+    // one tap instead of typing: Telegram opens with the request already in the message box
+    if (r.ready && !r.claude?.trim() && botLink(ui.reviewDay)) window.open(botLink(ui.reviewDay), '_blank');
+  },
   'add-focus'() {
     dayTasks(addDays(ui.reviewDay, 1)).push(newTask(review(ui.reviewDay).focus.trim()));
     save();
@@ -1455,6 +1461,8 @@ document.addEventListener('submit', e => {
   again?.querySelector('input[name="title"]')?.focus();
 });
 
+// Link that opens the Habby bot chat with «розбери день» typed in (Telegram's ?text= deep link).
+const botLink = d => window.CONFIG?.bot ? `https://t.me/${CONFIG.bot}?text=${encodeURIComponent(d === todayISO() ? 'розбери день' : 'розбери день ' + d)}` : '';
 // ---------- restore a backup ----------
 // Choose which part of a picture to keep: the whole photo is shown, the frame marks what will be visible.
 // Drag the frame to move it; the corner handle, slider or wheel changes its size.
