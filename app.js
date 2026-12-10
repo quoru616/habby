@@ -935,8 +935,11 @@ const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalend
 function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   renderTop();
+  document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
   document.getElementById('page').innerHTML = PAGES[ui.tab]();
   if (ui.tab === 'review') renderHints();
+  // the habit graph is wider than a phone: start at the newest weeks, not the oldest
+  document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   runAnims();
   ui.just = null;
 }

@@ -670,3 +670,19 @@ button, a, input, label { touch-action: manipulation; }
 .wc-avgtick { color: var(--text); font-weight: 500; }
 .remind-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); }
 .remind-tag svg { width: 13px; height: 13px; }
+
+/* ---------- phone: same design, handier order ---------- */
+@media (max-width: 760px) {
+  /* the big greeting only on Today; other tabs start right at their content */
+  body:not([data-tab="today"]) #top-hello, body:not([data-tab="today"]) #greeting, body:not([data-tab="today"]) #top-squiggle { display: none; }
+  body:not([data-tab="today"]) .top { align-items: center; margin-bottom: 14px; }
+  /* Today: tasks first, then the quote, then the rest */
+  body[data-tab="today"] #page { display: flex; flex-direction: column; gap: 20px; }
+  body[data-tab="today"] #page > .grid { display: contents; }
+  body[data-tab="today"] .hero { order: 1; margin-bottom: 0; }
+  body[data-tab="today"] #page > .grid > .stack { order: 2; }
+  /* Goals: title gets the full width, buttons go under it */
+  .goal > .row { flex-wrap: wrap; row-gap: 0; }
+  .goal > .row > .check { flex-basis: 100%; }
+  .goal > .row > :nth-child(2) { margin-left: auto; }
+}

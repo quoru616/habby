@@ -11,6 +11,7 @@ Personal planner for one person: Today (tasks with subtasks per day), Habits (sa
 - Only free services. Supabase sync is live; Telegram reminders: see below.
 - Look: warm paper background, thin lines, serif headings, small-caps labels, ink-blue accent (no orange), handwritten quotes (Patrick Hand), continuous-line drawings that draw themselves. Owner dislikes generic "AI" filler and example data.
 - Old versions live in `versions/<name>/`; save one before big redesigns.
+- Phone (≤760px) keeps the same design but a handier layout: `body[data-tab]` hides the big greeting off Today, Today shows tasks before the quote, goal buttons sit under the title, the habit graph opens at the newest weeks. Desktop is unchanged.
 
 ## Phone app (PWA) and sync
 - `manifest.json`, `sw.js`, `icons/` make it installable ("Add to Home Screen"). The service worker runs only from http(s), not from a file opened on disk. Bump `CACHE` in sw.js when adding files to the shell list.
