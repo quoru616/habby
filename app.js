@@ -1289,7 +1289,12 @@ const actions = {
     state.notes = state.notes.filter(n => n.id !== el.dataset.id);
     commit();
   },
-  'goal-photo'(el) { ui.photoGoal = el.dataset.id; document.getElementById('goal-file').click(); },
+  'goal-photo'(el) {
+    ui.photoGoal = el.dataset.id;
+    // the crop frame takes the banner's shape on this screen (photo cards are 190px tall)
+    ui.photoRatio = Math.min(4, Math.max(1.6, el.closest('.goal').getBoundingClientRect().width / 190));
+    document.getElementById('goal-file').click();
+  },
   'goal-nophoto'(el) { delete state.goals.find(g => g.id === el.dataset.id).photo; commit(); },
   'rename-goal'(el) {
     const g = state.goals.find(g => g.id === el.dataset.id);
@@ -1517,7 +1522,7 @@ document.getElementById('goal-file').addEventListener('change', async e => {
   const file = e.target.files[0], g = state.goals.find(g => g.id === ui.photoGoal);
   e.target.value = '';
   if (!file || !g) return;
-  try { const p = await cropImage(file, 800, 400, 0.72); if (p) { g.photo = p; commit(); } }
+  try { const p = await cropImage(file, 1000, Math.round(1000 / (ui.photoRatio || 2.5)), 0.72); if (p) { g.photo = p; commit(); } }
   catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 

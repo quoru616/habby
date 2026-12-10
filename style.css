@@ -522,8 +522,7 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 .goal .icon-btn { opacity: 0; transition: opacity .2s; }
 /* goal with a background photo: darkened so the text stays readable */
 .goal.has-photo {
-  aspect-ratio: 2 / 1; /* same shape as the crop frame (800×400), so the card shows exactly the chosen part */
-  display: flex; flex-direction: column; justify-content: space-between; border: 0; color: #fff;
+  min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; border: 0; color: #fff;
   background: linear-gradient(180deg, rgb(10 12 20 / .25), rgb(10 12 20 / .7)), var(--photo) center / cover;
 }
 .goal.has-photo .task-title { font: 500 20px/1.2 var(--serif); text-shadow: 0 1px 8px rgb(0 0 0 / .4); }
