@@ -816,6 +816,16 @@ function activitySlots() {
 const slotColor = slot => slot ? `var(--s${slot})` : 'var(--s-other)';
 // Colour of a logged item, the same everywhere (list, day strip, calendar, chart).
 const actColor = (i, slots) => { const k = i.title.trim().toLowerCase(); return k in slots ? slotColor(slots[k]) : i.color; };
+// Typed time → minutes: "40" = 40 min, "1:20", "1h 20m", "1.5h" (also год/хв). null = cannot read it.
+function parseDuration(text) {
+  const s = text.trim().toLowerCase().replace(',', '.');
+  if (!s) return 0;
+  let m = s.match(/^(\d+):(\d{1,2})$/);
+  if (m) return Math.min(1440, +m[1] * 60 + +m[2]);
+  if (/^\d+(\.\d+)?$/.test(s)) return Math.min(1440, Math.round(+s));
+  const h = s.match(/(\d+(?:\.\d+)?)\s*(h|г)/), mi = s.match(/(\d+)\s*(m|х)/);
+  return h || mi ? Math.min(1440, Math.round((h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0))) : null;
+}
 const dayTotal = date => logItems(date).reduce((s, i) => s + i.spent, 0);
 // Minutes per activity over a date range; the same title on different days counts as one activity.
 function minutesByActivity(from, to) {
@@ -826,18 +836,10 @@ function minutesByActivity(from, to) {
   return out;
 }
 
+// How the day's logged time splits between activities.
 function dayStrip(items) {
-  const slots = activitySlots();
-  const spent = items.filter(i => i.spent), timed = spent.filter(i => i.at);
-  if (!spent.length) return '';
-  if (!timed.length) return `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${actColor(i, slots)}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>
-    <div class="muted small">Set “When?” to see it on the day's timeline.</div>`;
-  const S = 6 * 60, E = 24 * 60, pos = m => (Math.min(Math.max(m, S), E) - S) / (E - S) * 100;
-  return `<div class="log-line">
-    ${[6, 9, 12, 15, 18, 21, 24].map(h => `<span class="log-hour" style="left:${pos(h * 60)}%">${h}:00</span>`).join('')}
-    ${timed.map(i => { const a = toMin(i.at);
-      return `<span class="log-block" style="left:${pos(a)}%;width:${Math.max(pos(a + i.spent) - pos(a), 0.8)}%;background:${actColor(i, slots)}" title="${esc(i.at)} ${esc(i.title)} · ${fmtMin(i.spent)}"></span>`; }).join('')}
-  </div>`;
+  const slots = activitySlots(), spent = items.filter(i => i.spent);
+  return spent.length ? `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${actColor(i, slots)}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>` : '';
 }
 
 function timeLogCard(d) {
@@ -847,14 +849,9 @@ function timeLogCard(d) {
     ${items.length ? items.map(i => `<div class="log-row${just('log' + i.id)}">
         <span class="log-dot" style="background:${actColor(i, slots)}"></span>
         <span class="grow log-title">${esc(i.title)}${i.kind === 'habit' ? ' <span class="muted small">habit</span>' : ''}</span>
-        ${timePicker({ value: i.at, act: 'log-at', kind: i.kind, id: i.id, ph: 'When?' })}
-        <span class="log-spent hand">${i.spent ? fmtMin(i.spent) : '–'}</span>
-        <span class="log-add">
-          ${i.spent ? `<button class="chip" data-act="log-add" data-kind="${i.kind}" data-id="${i.id}" data-v="-15" title="Take off 15 minutes">−</button>` : ''}
-          ${[15, 30, 60].map(v => `<button class="chip" data-act="log-add" data-kind="${i.kind}" data-id="${i.id}" data-v="${v}">+${fmtMin(v)}</button>`).join('')}
-        </span>
+        <input class="log-input hand" data-act="log-set" data-kind="${i.kind}" data-id="${i.id}" value="${i.spent ? fmtMin(i.spent) : ''}" placeholder="min" autocomplete="off" title="Type the time: 40, 1:20 or 1h 20m">
       </div>`).join('') + dayStrip(items)
-    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits show up here, and you add how long each one took.</div>'}
+    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits show up here, and you type how long each one took.</div>'}
   </section>`;
 }
 
@@ -1275,12 +1272,6 @@ const actions = {
     const tp = el.closest('.tp'); delete tp.dataset.h; delete tp.dataset.m; tpUpdate(tp); tp.classList.remove('open');
     tp.querySelector('input').dispatchEvent(new Event('change', { bubbles: true }));
   },
-  'log-add'(el) {
-    const e = logEntry(ui.reviewDay, el.dataset.kind, el.dataset.id);
-    e.spent = Math.max(0, (e.spent || 0) + +el.dataset.v);
-    ui.just = 'log' + el.dataset.id;
-    commit();
-  },
   'open-review'(el) { ui.reviewDay = el.dataset.date; location.hash = '#review'; },
   'rday-set'(el) { ui.reviewDay = el.dataset.date; render(); },
   'cmp-weeks'(el) { ui.cmpWeeks = +el.dataset.w; render(); },
@@ -1388,9 +1379,10 @@ document.addEventListener('change', e => {
     state.goals.find(g => g.id === e.target.dataset.id).deadline = e.target.value || null;
     return commit();
   }
-  if (act === 'log-at') {
-    logEntry(ui.reviewDay, e.target.dataset.kind, e.target.dataset.id).at = e.target.value;
-    return commit();
+  if (act === 'log-set') {
+    const m = parseDuration(e.target.value), entry = logEntry(ui.reviewDay, e.target.dataset.kind, e.target.dataset.id);
+    if (m !== null) { entry.spent = m; ui.just = 'log' + e.target.dataset.id; }
+    return commit(); // a value it cannot read just goes back to the saved one
   }
   if (!e.target.value) return;
   if (act === 'day-pick') { ui.day = e.target.value; render(); }
