@@ -391,13 +391,14 @@ function weekDoneCard(d) {
 
 function renderToday() {
   const d = ui.day;
-  const focus = review(addDays(d, -1)).focus?.trim();
+  // Old reviews had a focus for tomorrow; now the next day's advice comes from Claude's notes.
+  const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0];
   return `
     <a class="hero" href="#review" data-act="review-yesterday">
       ${doodle()}
       <span class="eyebrow">Quote of the day</span>
       <span class="hand">${esc(todayQuote())}</span>
-      <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : 'Write tomorrow\'s focus in the evening Review'} ${ICON.next}</span>
+      <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
     <div class="today-grid">
       ${tasksCard(d)}
@@ -1013,8 +1014,8 @@ function renderReview() {
     ${routineCard(d)}
     <section class="card journal">
       ${field('02', 'good', 'What went well?', 'write freely…')}
-      ${field('03', 'change', 'What would you change?', 'be honest, not harsh…')}
-      ${field('04', 'focus', 'Main focus for tomorrow?', 'one thing that matters most…')}
+      ${field('03', 'wrong', 'What went wrong?', 'just what happened…')}
+      ${field('04', 'change', 'What would you change?', 'be honest, not harsh…')}
       <div class="muted small">Saved as you write.</div>
     </section>
     ${weekChart(d)}
