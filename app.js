@@ -1054,7 +1054,7 @@ function renderReview() {
         <span>I've written about my day. Claude can look at it.</span>
       </label>
       ${r.ready && !r.claude?.trim() ? (botLink(d)
-        ? `<div class="ready-hint hand">Telegram opens with «розбери день» ready: just press Send. <a href="${botLink(d)}" target="_blank" rel="noopener">Open again</a>. The advice will appear below.</div>`
+        ? `<div class="ready-hint hand">Claude will look at your day in a few minutes and send the advice to Telegram; it also shows up here. (Your PC needs the Habby bot running. Nothing after 10 min? <a href="${botLink(d)}" target="_blank" rel="noopener">Ask the bot yourself</a>.)</div>`
         : '<div class="ready-hint hand">Now write «розбери день» to your Habby bot in Telegram. The advice will appear below in Notes from Claude.</div>') : ''}
       <div class="muted small">Saved as you write.</div>
     </section>
@@ -1361,9 +1361,8 @@ const actions = {
   },
 
   'review-ready'() {
+    // the PC watcher (bot/watch.js) sees the tick within a minute and has Claude analyse the day
     const r = review(ui.reviewDay); r.ready = !r.ready; ui.just = 'ready' + ui.reviewDay; commit();
-    // one tap instead of typing: Telegram opens with the request already in the message box
-    if (r.ready && !r.claude?.trim() && botLink(ui.reviewDay)) window.open(botLink(ui.reviewDay), '_blank');
   },
   'add-focus'() {
     dayTasks(addDays(ui.reviewDay, 1)).push(newTask(review(ui.reviewDay).focus.trim()));

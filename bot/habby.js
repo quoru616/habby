@@ -2,7 +2,8 @@
 // Run in this folder with Bun (it reads .env here by itself):
 //   bun habby.js today [YYYY-MM-DD]
 //   bun habby.js day [YYYY-MM-DD]                              everything about a day + the 7 days before, to give advice
-//   bun habby.js advise --text "advice" [--date]               save advice into that day's Review ("Notes from Claude")
+//   bun habby.js advise --text "advice" [--date] [--notify]    save advice into that day's Review ("Notes from Claude"); --notify also sends it to Telegram
+//   bun habby.js pending                                       days ticked "ready" in Review that have no advice yet (used by watch.js)
 //   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM]
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
@@ -142,9 +143,18 @@ switch (cmd) {
   }
   case 'advise': {
     if (typeof flags.text !== 'string' || !flags.text.trim()) fail('Usage: advise --text "advice" [--date YYYY-MM-DD]');
-    (data.reviews[date] ??= {}).claude = flags.text.replace(/\\n/g, '\n').trim(); // a typed \n becomes a new line
+    const advice = flags.text.replace(/\\n/g, '\n').trim(); // a typed \n becomes a new line
+    (data.reviews[date] ??= {}).claude = advice;
     await save(row);
-    console.log(`Saved advice to the Review of ${date}.`);
+    // the reminders sender (Supabase, every minute) delivers it to Telegram
+    if (flags.notify) await api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ user_id: row.user_id, text: `Claude about ${date}:\n${advice}`, remind_at: new Date().toISOString(), task_date: date }) });
+    console.log(`Saved advice to the Review of ${date}${flags.notify ? ' and queued it for Telegram' : ''}.`);
+    break;
+  }
+  case 'pending': {
+    const days = [0, 1, 2].map(i => kyiv(new Date(Date.now() - i * 864e5)).date);
+    days.filter(d => data.reviews[d]?.ready && !data.reviews[d]?.claude?.trim()).forEach(d => console.log(d));
     break;
   }
   case 'add': {
@@ -214,5 +224,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, advise, add, remind, done, why, note, time, event');
+    fail('Commands: today, day, advise, pending, add, remind, done, why, note, time, event');
 }
