@@ -471,13 +471,13 @@ function confetti() {
 // ---------- Calendar ----------
 // What you logged on a past day, so you can look back and compare.
 function calTimeLog(d) {
-  const items = logItems(d).filter(i => i.spent);
+  const items = logItems(d).filter(i => i.spent), slots = activitySlots();
   if (!items.length) return '';
   return `<div class="cal-log">
     <div class="row"><span class="eyebrow grow">Time spent · ${fmtMin(items.reduce((s, i) => s + i.spent, 0))}</span>
       <button class="chip" data-act="open-review" data-date="${d}">Open review →</button></div>
     ${items.sort((a, b) => (a.at || '99').localeCompare(b.at || '99')).map(i => `<div class="list-row">
-      <span class="time">${i.at || '—'}</span><span class="dot" style="background:${i.color}"></span>
+      <span class="time">${i.at || '—'}</span><span class="dot" style="background:${actColor(i, slots)}"></span>
       <span class="grow">${esc(i.title)}</span><span class="muted">${fmtMin(i.spent)}</span></div>`).join('')}
   </div>`;
 }
@@ -694,6 +694,19 @@ function logEntry(date, kind, id) {
   const log = state.habitLog[date] ??= { done: [], total: state.habits.length };
   return (log.time ??= {})[id] ??= {};
 }
+// Each activity keeps one chart colour: slots go out in the order activities were first logged (max 6, then "Other").
+function activitySlots() {
+  const slots = {};
+  let n = 0;
+  [...new Set(Object.keys(state.days).concat(Object.keys(state.habitLog)))].sort().forEach(d => logItems(d).forEach(i => {
+    const k = i.title.trim().toLowerCase();
+    if (i.spent && !(k in slots)) slots[k] = n < 6 ? ++n : 0;
+  }));
+  return slots;
+}
+const slotColor = slot => slot ? `var(--s${slot})` : 'var(--s-other)';
+// Colour of a logged item, the same everywhere (list, day strip, calendar, chart).
+const actColor = (i, slots) => { const k = i.title.trim().toLowerCase(); return k in slots ? slotColor(slots[k]) : i.color; };
 const dayTotal = date => logItems(date).reduce((s, i) => s + i.spent, 0);
 // Minutes per activity over a date range; the same title on different days counts as one activity.
 function minutesByActivity(from, to) {
@@ -705,24 +718,25 @@ function minutesByActivity(from, to) {
 }
 
 function dayStrip(items) {
+  const slots = activitySlots();
   const spent = items.filter(i => i.spent), timed = spent.filter(i => i.at);
   if (!spent.length) return '';
-  if (!timed.length) return `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${i.color}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>
+  if (!timed.length) return `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${actColor(i, slots)}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>
     <div class="muted small">Set “When?” to see it on the day's timeline.</div>`;
   const S = 6 * 60, E = 24 * 60, pos = m => (Math.min(Math.max(m, S), E) - S) / (E - S) * 100;
   return `<div class="log-line">
     ${[6, 9, 12, 15, 18, 21, 24].map(h => `<span class="log-hour" style="left:${pos(h * 60)}%">${h}:00</span>`).join('')}
     ${timed.map(i => { const a = toMin(i.at);
-      return `<span class="log-block" style="left:${pos(a)}%;width:${Math.max(pos(a + i.spent) - pos(a), 0.8)}%;background:${i.color}" title="${esc(i.at)} ${esc(i.title)} · ${fmtMin(i.spent)}"></span>`; }).join('')}
+      return `<span class="log-block" style="left:${pos(a)}%;width:${Math.max(pos(a + i.spent) - pos(a), 0.8)}%;background:${actColor(i, slots)}" title="${esc(i.at)} ${esc(i.title)} · ${fmtMin(i.spent)}"></span>`; }).join('')}
   </div>`;
 }
 
 function timeLogCard(d) {
-  const items = logItems(d), total = items.reduce((s, i) => s + i.spent, 0);
+  const items = logItems(d), total = items.reduce((s, i) => s + i.spent, 0), slots = activitySlots();
   return `<section class="card timelog">
     ${cardHead('Where the time went', total ? `<span class="hand log-total">${fmtMin(total)}</span>` : '')}
     ${items.length ? items.map(i => `<div class="log-row${just('log' + i.id)}">
-        <span class="log-dot" style="background:${i.color}"></span>
+        <span class="log-dot" style="background:${actColor(i, slots)}"></span>
         <span class="grow log-title">${esc(i.title)}${i.kind === 'habit' ? ' <span class="muted small">habit</span>' : ''}</span>
         ${timePicker({ value: i.at, act: 'log-at', kind: i.kind, id: i.id, ph: 'When?' })}
         <span class="log-spent hand">${i.spent ? fmtMin(i.spent) : '–'}</span>
@@ -732,6 +746,49 @@ function timeLogCard(d) {
         </span>
       </div>`).join('') + dayStrip(items)
     : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits show up here, and you add how long each one took.</div>'}
+  </section>`;
+}
+
+function weekChart(d) {
+  const mon = addDays(d, -((parse(d).getDay() + 6) % 7));
+  const days = [0, 1, 2, 3, 4, 5, 6].map(k => addDays(mon, k));
+  const slots = activitySlots(), keyOf = i => i.title.trim().toLowerCase();
+  const cols = days.map(day => {
+    const items = logItems(day).filter(i => i.spent), by = {};
+    items.forEach(i => { const sl = slots[keyOf(i)] ?? 0; by[sl] = (by[sl] || 0) + i.spent; });
+    return { day, by, items, total: items.reduce((a, i) => a + i.spent, 0) };
+  });
+  const total = cols.reduce((s, c) => s + c.total, 0);
+  // average over the days of this week that have already started
+  const lastDay = todayISO() < days[6] ? (todayISO() < mon ? mon : todayISO()) : days[6];
+  const avg = Math.round(total / (daysBetween(mon, lastDay) + 1));
+  const lastAvg = Math.round(days.reduce((s, day) => s + dayTotal(addDays(day, -7)), 0) / 7);
+  const pct = lastAvg ? Math.round((avg - lastAvg) / lastAvg * 100) : null;
+  const top = Math.ceil(Math.max(60, ...cols.map(c => c.total)) / 60) * 60; // scale up to whole hours
+  const y = m => (1 - m / top) * 100;
+  const legend = {};
+  cols.forEach(c => c.items.forEach(i => { const sl = slots[keyOf(i)] ?? 0; (legend[sl] ??= { title: sl ? i.title : 'Other', min: 0 }).min += i.spent; }));
+  const order = Object.keys(legend).map(Number).sort((a, b) => (a || 99) - (b || 99));
+  const arrow = up => `<svg viewBox="0 0 24 24"><path d="${up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6'}"/></svg>`;
+
+  return `<section class="card week-chart">
+    ${cardHead('Time this week', `<span class="muted small">${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short' })}</span>`)}
+    ${total ? `<div class="wc-avg"><span><span class="eyebrow">Daily average</span><br><b>${fmtMin(avg)}</b></span>
+      ${pct ? `<span class="wc-delta">${arrow(pct > 0)}${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than last week</span>` : ''}</div>
+    <div class="wc-plot" role="img" aria-label="Logged time per day this week, daily average ${fmtMin(avg)}">
+      <span class="wc-grid" style="top:0"></span><span class="wc-tick" style="top:0">${fmtMin(top)}</span>
+      <span class="wc-grid mid" style="top:50%"></span><span class="wc-tick" style="top:50%">${fmtMin(top / 2)}</span>
+      <span class="wc-tick" style="top:100%">0</span>
+      ${avg ? `<span class="wc-avgline" style="top:${y(avg)}%"></span><span class="wc-tick wc-avgtick" style="top:${y(avg)}%">avg</span>` : ''}
+      ${cols.map((c, ci) => `<button class="wc-col" data-act="rday-set" data-date="${c.day}"
+          title="${fmt(c.day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmtMin(c.total)}${c.items.map(i => '&#10;' + esc(i.title) + ' · ' + fmtMin(i.spent)).join('')}">
+          ${order.filter(sl => c.by[sl]).map((sl, k) => `<span class="wc-seg" style="height:calc(${c.by[sl] / top * 100}% - 2px);background:${slotColor(sl)};animation-delay:${ci * 50 + k * 30}ms"></span>`).join('')}
+        </button>`).join('')}
+    </div>
+    <div class="wc-days">${days.map(day => `<span class="${day === d ? 'sel' : ''}">${fmt(day, { weekday: 'narrow' })}</span>`).join('')}</div>
+    <div class="wc-legend">${order.map(sl => `<div><span class="k"><i style="background:${slotColor(sl)}"></i>${esc(legend[sl].title)}</span><span class="v">${fmtMin(legend[sl].min)}</span></div>`).join('')}</div>
+    <div class="wc-total"><span>Total time</span><b>${fmtMin(total)}</b></div>`
+    : '<div class="empty">No time logged this week yet. Add it in “Where the time went” and the week fills up here.</div>'}
   </section>`;
 }
 
@@ -844,6 +901,7 @@ function renderReview() {
       ${field('04', 'focus', 'Main focus for tomorrow?', 'one thing that matters most…')}
       <div class="muted small">Saved as you write.</div>
     </section>
+    ${weekChart(d)}
     ${compareCard(d)}
     </div>
 
@@ -1058,6 +1116,7 @@ const actions = {
     commit();
   },
   'open-review'(el) { ui.reviewDay = el.dataset.date; location.hash = '#review'; },
+  'rday-set'(el) { ui.reviewDay = el.dataset.date; render(); },
   'cmp-weeks'(el) { ui.cmpWeeks = +el.dataset.w; render(); },
 
   'cal-month'(el) {

@@ -8,6 +8,8 @@
   --soft: #f3f1ea;
   --accent: #3451b2;
   --accent-soft: #e8ecf8;
+  /* chart series, fixed order (validated: lightness, CVD, contrast vs card) */
+  --s1: #3451b2; --s2: #2f9c86; --s3: #d49a1a; --s4: #c4577f; --s5: #8a63c9; --s6: #6f8a3a; --s-other: #a8a49c;
   --radius: 14px;
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --hand: "Patrick Hand", "Comic Sans MS", cursive;
@@ -28,6 +30,7 @@
   --soft: #2e2d2a;
   --accent: #8fa6ff;
   --accent-soft: #2c3045;
+  --s1: #7d95f5; --s2: #3fb39b; --s3: #c9921d; --s4: #df6c95; --s5: #9a76dc; --s6: #8aa84a; --s-other: #6b6965;
 }
 
 * { box-sizing: border-box; }
@@ -635,6 +638,33 @@ button, a, input, label { touch-action: manipulation; }
 /* one column: rating, then the time log, then the rest */
 @media (max-width: 1000px) {
   .review-grid .stack { display: contents; }
-  .review-grid .rate-card { order: -2; }
-  .review-grid .timelog { order: -1; }
+  .review-grid .rate-card { order: -3; }
+  .review-grid .timelog { order: -2; }
+  .review-grid .week-chart { order: -1; }
 }
+
+/* ---------- week chart (like Screen Time) ---------- */
+.wc-avg { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: -4px 0 14px; }
+.wc-avg b { font: 400 34px/1 var(--serif); }
+.wc-delta { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.wc-delta svg { width: 14px; height: 14px; }
+.wc-plot { position: relative; display: grid; grid-template-columns: repeat(7, 1fr) 44px; height: 170px; border-bottom: 1px solid var(--line); }
+.wc-grid { position: absolute; left: 0; right: 44px; border-top: 1px solid var(--line); }
+.wc-grid.mid { border-top-style: dotted; }
+.wc-tick { position: absolute; right: 0; transform: translateY(-50%); font-size: 10px; color: var(--muted); width: 40px; text-align: left; }
+.wc-avgline { position: absolute; left: 0; right: 44px; border-top: 1.5px dashed var(--muted); opacity: .8; }
+.wc-col { position: relative; display: flex; flex-direction: column-reverse; gap: 2px; align-items: center; padding: 0 22%; cursor: pointer; border: 0; background: none; height: 100%; justify-content: flex-start; }
+.wc-col:hover .wc-seg { filter: brightness(1.08); }
+.wc-seg { width: 100%; flex: none; border-radius: 2px; transform-origin: bottom; animation: grow-y .8s cubic-bezier(.2,.8,.2,1) both; }
+.wc-col .wc-seg:last-child { border-radius: 4px 4px 2px 2px; }
+@keyframes grow-y { from { transform: scaleY(0); } }
+.wc-days { display: grid; grid-template-columns: repeat(7, 1fr) 44px; margin-top: 6px; }
+.wc-days span { text-align: center; font-size: 11px; color: var(--muted); }
+.wc-days span.sel { color: var(--text); font-weight: 600; }
+.wc-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; }
+.wc-legend div { display: grid; gap: 1px; font-size: 12px; }
+.wc-legend .k { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.wc-legend .k i { width: 8px; height: 8px; border-radius: 2px; }
+.wc-legend .v { color: var(--muted); padding-left: 14px; }
+.wc-total { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; font-size: 14px; }
+.wc-avgtick { color: var(--text); font-weight: 500; }
