@@ -61,6 +61,9 @@ export function dashboardMessages(data, date, time, force = '') {
       const done = tasks.filter(t => t.done).length;
       out.push(`✍️ Час для Review. Сьогодні зроблено ${done} з ${tasks.length} задач.\n<a href="${SITE}#review">Відкрити Review</a>`);
     }
+    const log = data.eventLog?.[date] ?? {};
+    const missed = events.filter(e => !e.yearly && !log[e.id]?.done && !log[e.id]?.why?.trim());
+    if (missed.length) out.push(`🤔 Не відмічено з розпорядку: ${missed.map(e => '<b>' + esc(e.title) + '</b>').join(', ')}.\nЯкщо зробив, відміть. Якщо ні, напиши мені чому, і я запишу.`);
   }
   return out;
 }

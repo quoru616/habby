@@ -3,7 +3,9 @@
 //   bun habby.js today [YYYY-MM-DD]
 //   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM]
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
-//   bun habby.js done "Title" [--date YYYY-MM-DD]            task or habit, matched by name
+//   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
+//   bun habby.js note "Text"                                  a note to self (Notes tab)
+//   bun habby.js why "Event title" --text "reason" [--date]  why a calendar item did not happen
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 // Dates and times are Kyiv time. Without --date: today.
@@ -88,6 +90,11 @@ function find(data, d, name) {
   if (h) return { kind: 'habit', item: h };
   return null;
 }
+function findEvent(data, d, name) {
+  const n = norm(name), ev = eventsOn(data, d);
+  return ev.find(x => norm(x.title) === n) || ev.find(x => norm(x.title).includes(n)) || null;
+}
+const evLog = (data, d, id) => ((data.eventLog ??= {})[d] ??= {})[id] ??= {};
 function markDone(data, d, f) {
   if (f.kind === 'task') { f.item.done = true; f.item.subtasks?.forEach(s => (s.done = true)); return; }
   const log = habitLog(data, d);
@@ -103,7 +110,7 @@ switch (cmd) {
     console.log('Tasks:' + (tasks.length ? '' : ' none'));
     tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.remind ? ' (reminder ' + t.remind + ')' : ''}${t.spent ? ' · ' + t.spent + ' min' : ''}`));
     const ev = eventsOn(data, d);
-    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : e.workdays ? ' (workdays)' : ''}`)); }
+    if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  [${data.eventLog?.[d]?.[e.id]?.done ? 'x' : ' '}] ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : e.workdays ? ' (workdays)' : ''}`)); }
     if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
     break;
   }
@@ -124,6 +131,8 @@ switch (cmd) {
   }
   case 'done': {
     const f = find(data, date, title);
+    const ev = !f && findEvent(data, date, title);
+    if (ev) { evLog(data, date, ev.id).done = true; await save(row); console.log(`Done: calendar "${ev.title}" on ${date}.`); break; }
     if (!f) fail(`Nothing called "${title}" on ${date}. Run "today" to see the list.`);
     markDone(data, date, f);
     await save(row);
@@ -153,6 +162,22 @@ switch (cmd) {
     console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : flags.workdays ? ', every workday' : ''}${flags.alt ? `; once a week "${flags.alt}" (from ${flags['alt-from']}, moves one workday later each week)` : ''}.`);
     break;
   }
+  case 'note': {
+    if (!title) fail('Usage: note "Text"');
+    (data.notes ??= []).unshift({ id: uid(), text: title, created: kyiv().date });
+    await save(row);
+    console.log(`Saved to Notes: ${title}`);
+    break;
+  }
+  case 'why': {
+    const ev = findEvent(data, date, title);
+    if (!ev || typeof flags.text !== 'string') fail('Usage: why "Calendar item" --text "reason" [--date YYYY-MM-DD]. Run "today" to see the items.');
+    const l = evLog(data, date, ev.id);
+    l.done = false; l.why = flags.text;
+    await save(row);
+    console.log(`Saved why "${ev.title}" did not happen on ${date}: ${flags.text}`);
+    break;
+  }
   default:
-    fail('Commands: today, add, remind, done, time, event');
+    fail('Commands: today, add, remind, done, why, note, time, event');
 }

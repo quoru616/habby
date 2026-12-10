@@ -203,6 +203,16 @@ textarea { width: 100%; resize: vertical; min-height: 72px; }
 .list-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
 .list-row + .list-row { border-top: 1px solid var(--line); }
 .time { font-variant-numeric: tabular-nums; width: 46px; flex: none; color: var(--muted); }
+.ev-check input { width: 19px; height: 19px; }
+.ev-why { display: block; color: var(--accent); font-size: 17px; line-height: 1.2; }
+.cal-ev.done { text-decoration: line-through; opacity: .55; }
+.routine-item + .routine-item { border-top: 1px solid var(--line); }
+.routine-item .list-row { padding-bottom: 4px; }
+.why-input {
+  width: 100%; margin: 0 0 10px; padding: 2px 2px 4px 31px; border: 0; border-bottom: 1px dashed var(--line); border-radius: 0;
+  background: transparent; font-size: 19px; color: var(--accent);
+}
+.why-input:focus { outline: none; border-bottom-color: var(--accent); }
 
 /* ---------- Today ---------- */
 .hand { font-family: var(--hand); }
@@ -496,6 +506,21 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 .goal:hover .icon-btn { opacity: 1; }
 @media (hover: none) { .goal .icon-btn { opacity: .5; } }
 
+/* ---------- Notes to self: lines on notebook paper ---------- */
+.notes { max-width: 760px; }
+.notes-add { margin: 0 0 18px; }
+.note-list { list-style: none; margin: 0; padding: 0; }
+.note-item { display: flex; align-items: baseline; gap: 10px; padding: 10px 2px 8px; border-bottom: 1px solid var(--line); }
+.note-text { flex: 1; min-width: 0; font-size: 23px; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
+.note-date { flex: none; }
+.note-item .icon-btn { opacity: 0; transition: opacity .2s; align-self: center; }
+.note-item:hover .icon-btn { opacity: 1; }
+@media (hover: none) { .note-item .icon-btn { opacity: .5; } }
+@media (max-width: 760px) {
+  .tab { padding: 6px 2px; flex: 1; min-width: 0; }
+  .note-date { display: none; }
+}
+
 /* ---------- Goals: short-term left, long-term right ---------- */
 .goal-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
 .goal-cols .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -648,7 +673,8 @@ button, a, input, label { touch-action: manipulation; }
 /* one column: rating, then the time log, then the rest */
 @media (max-width: 1000px) {
   .review-grid .stack { display: contents; }
-  .review-grid .rate-card { order: -3; }
+  .review-grid .rate-card { order: -4; }
+  .review-grid .routine { order: -3; }
   .review-grid .timelog { order: -2; }
   .review-grid .week-chart { order: -1; }
 }

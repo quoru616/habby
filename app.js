@@ -69,6 +69,16 @@ function applyRemote(data) { state = { ...Store.empty(), ...data }; Store.save(s
 const dayTasks = date => (state.days[date] ??= { tasks: [] }).tasks;
 const findTask = (date, id) => dayTasks(date).find(t => t.id === id);
 const review = date => (state.reviews[date] ??= {});
+// Ticks for calendar items, per day: eventLog[date][eventId] = { done?, why? } ("why" = reason it did not happen).
+const evLog = (date, id) => ((state.eventLog ??= {})[date] ??= {})[id] ??= {};
+const evDone = (date, id) => !!state.eventLog?.[date]?.[id]?.done;
+// Birthdays are not something you do, so they get no tick.
+const evCheck = (date, e) => date > todayISO() || e.yearly ? '' : `<label class="check ev-check${just('e' + date + e.id)}" title="Done">
+  <input type="checkbox" data-act="toggle-ev" data-date="${date}" data-id="${e.id}" ${evDone(date, e.id) ? 'checked' : ''}></label>`;
+const evWhy = (date, e) => {
+  const why = !evDone(date, e.id) && state.eventLog?.[date]?.[e.id]?.why?.trim();
+  return why ? `<span class="ev-why hand">${esc(why)}</span>` : '';
+};
 const newTask = title => ({ id: uid(), title, done: false, subtasks: [] });
 
 // ---------- habits: the same list every day ----------
@@ -286,6 +296,7 @@ function scheduleCard(d) {
   return `<section class="card">
     ${cardHead('Schedule', `<a class="link" href="#calendar" data-act="cal-pick" data-date="${d}">Open ${ICON.arrow}</a>`)}
     ${ev.length ? ev.map(e => `<div class="list-row">
+        ${evCheck(d, e)}
         <span class="dot ${evColor(e)}"></span>
         <span class="time">${e.time ? esc(e.time) : '—'}</span>
         <span class="grow">${e.yearly ? '🎂 ' : ''}${esc(e.title)}</span>
@@ -544,7 +555,7 @@ function renderCalendar() {
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend'].filter(Boolean).join(' ');
           return `<button class="${cls}" data-act="cal-pick" data-date="${d}">
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
-            ${ev.map(e => `<span class="cal-ev ${evColor(e)}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
+            ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
             <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
           </button>`;
@@ -559,9 +570,10 @@ function renderCalendar() {
           <span><span class="eyebrow">${fmt(sel, { weekday: 'long' })}</span><br><span class="muted">${fmt(sel, { month: 'long', year: 'numeric' })}</span></span>
         </div>
         ${selEvents.length ? selEvents.map(e => `<div class="list-row">
+            ${evCheck(sel, e)}
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
-            <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}</span>
+            <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}</span>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" title="Delete">${ICON.del}</button>
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         ${calTimeLog(sel)}
@@ -701,6 +713,27 @@ function renderGoals() {
       </section>`;
     }).join('')}</div>
     ${done.length ? `<details><summary>Completed (${done.length})</summary><div class="goals-grid">${done.map(goalCard).join('')}</div></details>` : ''}`;
+}
+
+// ---------- Notes: advice from yourself, to reread when you forget ----------
+function renderNotes() {
+  const notes = state.notes ?? [];
+  return `<section class="notes">
+    <div class="goal-section-head">
+      <h2 class="section-title">Notes to self</h2><span class="muted small">${notes.length}</span>
+      <span class="section-sub muted">What you have learned about yourself. Write it down, come back when you forget.</span>
+    </div>
+    <form class="form-row notes-add" data-form="add-note">
+      <input type="text" name="title" placeholder="Drink more water…" required autocomplete="off">
+      <button class="btn">Add</button>
+    </form>
+    ${notes.length ? `<ol class="note-list">${notes.map(n => `<li class="note-item">
+        <span class="note-text hand">${esc(n.text)}</span>
+        <span class="note-date muted small">${fmt(n.created, { day: 'numeric', month: 'short' })}</span>
+        <button class="icon-btn" data-act="rename-note" data-id="${n.id}" title="Edit">${ICON.edit}</button>
+        <button class="icon-btn danger" data-act="delete-note" data-id="${n.id}" title="Delete">${ICON.del}</button>
+      </li>`).join('')}</ol>` : '<div class="empty">Nothing yet. The first thing that bothers you goes here.</div>'}
+  </section>`;
 }
 
 // ---------- time log: how long the things you did took ----------
@@ -877,6 +910,8 @@ function hints(date) {
   if (r.focus?.trim() && !(state.days[tomorrow]?.tasks ?? []).some(t => t.title === r.focus.trim()))
     out.push(`Tomorrow's focus: “${esc(r.focus.trim())}”. <button class="chip" data-act="add-focus">+ Add to tomorrow</button>`);
 
+  const missed = date <= todayISO() ? eventsOn(date).filter(e => !e.yearly && !evDone(date, e.id) && !state.eventLog?.[date]?.[e.id]?.why?.trim()) : [];
+  if (missed.length) out.push(`Not ticked in your routine: ${missed.map(e => esc(e.title)).join(', ')}. Tick it, or write why it didn't happen.`);
   eventsOn(tomorrow).forEach(e => out.push(`Tomorrow: ${esc(e.title)}${e.time ? ' at ' + esc(e.time) : ''}.`));
 
   state.goals.filter(g => !g.done && g.deadline).forEach(g => {
@@ -890,6 +925,24 @@ function hints(date) {
 function renderHints() {
   const el = document.getElementById('hints');
   if (el) el.innerHTML = hints(ui.reviewDay).map((h, i) => `<li><span class="hint-n">${pad(i + 1)}</span><span>${h}</span></li>`).join('');
+}
+
+// The day's calendar items: tick what happened, and say why for what did not.
+function routineCard(d) {
+  const ev = d > todayISO() ? [] : eventsOn(d).filter(e => !e.yearly);
+  if (!ev.length) return '';
+  const done = ev.filter(e => evDone(d, e.id)).length;
+  return `<section class="card routine">
+    ${cardHead('Your routine', `<span class="muted small">${done} of ${ev.length} done</span>`)}
+    ${ev.map(e => `<div class="routine-item">
+      <div class="list-row">
+        ${evCheck(d, e)}
+        <span class="time">${e.time ? esc(e.time) : '—'}</span>
+        <span class="grow${evDone(d, e.id) ? ' muted' : ''}">${esc(e.title)}</span>
+      </div>
+      ${evDone(d, e.id) ? '' : `<input class="why-input hand" data-why="${e.id}" placeholder="Why not?" value="${esc(state.eventLog?.[d]?.[e.id]?.why || '')}" autocomplete="off">`}
+    </div>`).join('')}
+  </section>`;
 }
 
 function renderReview() {
@@ -922,6 +975,7 @@ function renderReview() {
       </div>
       <div class="muted small">Press and slide across the stars. Halves count.</div>
     </section>
+    ${routineCard(d)}
     <section class="card journal">
       ${field('02', 'good', 'What went well?', 'write freely…')}
       ${field('03', 'change', 'What would you change?', 'be honest, not harsh…')}
@@ -956,7 +1010,7 @@ function renderReview() {
 }
 
 // ---------- render ----------
-const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalendar, goals: renderGoals, review: renderReview };
+const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalendar, goals: renderGoals, notes: renderNotes, review: renderReview };
 
 function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
@@ -1169,6 +1223,12 @@ const actions = {
     if (el.tagName === 'A') return 'keep-default'; // link from Today: let the hash change open Calendar
     render();
   },
+  'toggle-ev'(el) {
+    const l = evLog(el.dataset.date, el.dataset.id);
+    l.done = !l.done;
+    ui.just = 'e' + el.dataset.date + el.dataset.id;
+    commit();
+  },
   'delete-event'(el) {
     const e = state.events.find(e => e.id === el.dataset.id);
     if (repeats(e) && !confirm(`Delete "${e.title}" (${repeats(e)})?`)) return;
@@ -1177,6 +1237,16 @@ const actions = {
   },
 
   'toggle-goal'(el) { const g = state.goals.find(g => g.id === el.dataset.id); g.done = !g.done; ui.just = 'g' + g.id; commit(); },
+  'rename-note'(el) {
+    const n = state.notes.find(n => n.id === el.dataset.id);
+    const v = ask('Edit note', n.text);
+    if (v) { n.text = v; commit(); }
+  },
+  'delete-note'(el) {
+    if (!confirm('Delete this note?')) return;
+    state.notes = state.notes.filter(n => n.id !== el.dataset.id);
+    commit();
+  },
   'rename-goal'(el) {
     const g = state.goals.find(g => g.id === el.dataset.id);
     const v = ask('Rename goal', g.title);
@@ -1234,6 +1304,7 @@ document.addEventListener('change', e => {
 
 // Review answers save as you type (no re-render, so the cursor stays put).
 document.addEventListener('input', e => {
+  if (e.target.dataset.why) { evLog(ui.reviewDay, e.target.dataset.why).why = e.target.value; save(); return renderHints(); }
   const key = e.target.dataset.field;
   if (!key) return;
   review(ui.reviewDay)[key] = e.target.value;
@@ -1309,6 +1380,10 @@ const forms = {
   'add-habit'(f) {
     const v = f.title.value.trim();
     if (v) state.habits.push({ id: uid(), title: v, color: HABIT_COLORS[state.habits.length % HABIT_COLORS.length] });
+  },
+  'add-note'(f) {
+    const v = f.title.value.trim();
+    if (v) (state.notes ??= []).unshift({ id: uid(), text: v, created: todayISO() });
   },
   'add-goal'(f) {
     const v = f.title.value.trim();
