@@ -4,5 +4,5 @@
 window.CONFIG = {
   supabaseUrl: 'https://ltgysororssemrvkjdnl.supabase.co',
   supabaseKey: 'sb_publishable_hr_s_GmqYePHak2vfwy1gg_DHu9A-Qh',
-  bot: '', // Telegram bot username without @: the Review "ready" tick opens its chat with «розбери день» typed in
+  bot: 'quoru_claude_bot', // Telegram bot username without @: the Review "ready" tick opens its chat with «розбери день» typed in
 };

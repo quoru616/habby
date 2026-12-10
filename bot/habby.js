@@ -7,7 +7,7 @@
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
 //   bun habby.js note "Text"                                  a note to self (Notes tab)
-//   bun habby.js why "Event title" --text "reason" [--date]  why a calendar item did not happen
+//   bun habby.js why "Event or habit" --text "reason" [--date]  why a calendar item or habit did not happen
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 // Dates and times are Kyiv time. Without --date: today.
@@ -128,12 +128,13 @@ switch (cmd) {
     console.log('Tasks:' + (tasks.length ? '' : ' none'));
     tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.spent ? ` · ${t.spent} min${t.at ? ' from ' + t.at : ''}` : ''}${t.subtasks?.length ? ` (${t.subtasks.filter(s => s.done).length}/${t.subtasks.length} subtasks)` : ''}`));
     if (ev.length) { console.log('Routine (calendar):'); ev.forEach(e => console.log(`  [${elog[e.id]?.done ? 'x' : ' '}] ${e.time || 'all day'} ${e.title}${!elog[e.id]?.done && elog[e.id]?.why ? ' — why not: ' + elog[e.id].why : ''}`)); }
-    if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}${log.time?.[h.id]?.spent ? ' ' + log.time[h.id].spent + ' min' : ''}`).join(', '));
+    if (data.habits.length) console.log('Habits: ' + data.habits.map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}${log.time?.[h.id]?.spent ? ' ' + log.time[h.id].spent + ' min' : ''}${!log.done.includes(h.id) && log.why?.[h.id] ? ' (why not: ' + log.why[h.id] + ')' : ''}`).join(', '));
     console.log('Previous 7 days (tasks / habits / routine done, rating, reasons):');
     for (let k = 7; k >= 1; k--) {
       const p = new Date(Date.parse(d) - k * 864e5).toISOString().slice(0, 10);
       const pt = data.days[p]?.tasks ?? [], pl = data.habitLog[p], pe = eventsOn(data, p).filter(e => !e.yearly), plog = data.eventLog?.[p] ?? {};
-      const whys = pe.filter(e => !plog[e.id]?.done && plog[e.id]?.why).map(e => `${e.title}: ${plog[e.id].why}`);
+      const whys = pe.filter(e => !plog[e.id]?.done && plog[e.id]?.why).map(e => `${e.title}: ${plog[e.id].why}`)
+        .concat(data.habits.filter(h => !pl?.done.includes(h.id) && pl?.why?.[h.id]).map(h => `${h.title}: ${pl.why[h.id]}`));
       console.log(`  ${p}: ${pt.filter(t => t.done).length}/${pt.length} · ${pl?.done.length ?? 0}/${pl?.total ?? data.habits.length} · ${pe.filter(e => plog[e.id]?.done).length}/${pe.length} · ${data.reviews[p]?.rating ?? '—'}${whys.length ? ' · ' + whys.join('; ') : ''}`);
     }
     break;
@@ -201,12 +202,14 @@ switch (cmd) {
     break;
   }
   case 'why': {
+    if (typeof flags.text !== 'string') fail('Usage: why "Calendar item or habit" --text "reason" [--date YYYY-MM-DD]. Run "today" to see the names.');
     const ev = findEvent(data, date, title);
-    if (!ev || typeof flags.text !== 'string') fail('Usage: why "Calendar item" --text "reason" [--date YYYY-MM-DD]. Run "today" to see the items.');
-    const l = evLog(data, date, ev.id);
-    l.done = false; l.why = flags.text;
+    const n = norm(title), h = !ev && (data.habits.find(x => norm(x.title) === n) || data.habits.find(x => norm(x.title).includes(n)));
+    if (!ev && !h) fail(`No calendar item or habit called "${title}" on ${date}. Run "today" to see the names.`);
+    if (ev) { const l = evLog(data, date, ev.id); l.done = false; l.why = flags.text; }
+    else { const log = habitLog(data, date); log.done = log.done.filter(x => x !== h.id); (log.why ??= {})[h.id] = flags.text; }
     await save(row);
-    console.log(`Saved why "${ev.title}" did not happen on ${date}: ${flags.text}`);
+    console.log(`Saved why "${(ev || h).title}" did not happen on ${date}: ${flags.text}`);
     break;
   }
   default:

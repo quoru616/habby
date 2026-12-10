@@ -87,6 +87,8 @@ const newTask = title => ({ id: uid(), title, done: false, subtasks: [] });
 // habitLog[date] = { done: [habit ids], total: how many habits existed when you last ticked that day }
 const habitDay = date => state.habitLog[date] ?? { done: [], total: state.habits.length };
 const habitDone = (date, id) => habitDay(date).done.includes(id);
+// habitLog[date].why[habitId] = reason a habit was skipped that day
+const habitWhy = (date, id) => state.habitLog[date]?.why?.[id] ?? '';
 function habitsComplete(date) {
   const log = state.habitLog[date];
   return !!log && log.total > 0 && log.done.length >= log.total;
@@ -947,6 +949,8 @@ function hints(date) {
     out.push(`Tomorrow's focus: “${esc(r.focus.trim())}”. <button class="chip" data-act="add-focus">+ Add to tomorrow</button>`);
 
   const missed = date <= todayISO() ? eventsOn(date).filter(e => !e.yearly && !evDone(date, e.id) && !state.eventLog?.[date]?.[e.id]?.why?.trim()) : [];
+  const skipped = date <= todayISO() ? state.habits.filter(h => !habitDone(date, h.id) && !habitWhy(date, h.id).trim()) : [];
+  if (skipped.length) out.push(`Habits not done: ${skipped.map(h => esc(h.title)).join(', ')}. Tick them, or write why.`);
   if (missed.length) out.push(`Not ticked in your routine: ${missed.map(e => esc(e.title)).join(', ')}. Tick it, or write why it didn't happen.`);
   eventsOn(tomorrow).forEach(e => out.push(`Tomorrow: ${esc(e.title)}${e.time ? ' at ' + esc(e.time) : ''}.`));
 
@@ -977,6 +981,23 @@ function routineCard(d) {
         <span class="grow${evDone(d, e.id) ? ' muted' : ''}">${esc(e.title)}</span>
       </div>
       ${evDone(d, e.id) ? '' : `<input class="why-input hand" data-why="${e.id}" placeholder="Why not?" value="${esc(state.eventLog?.[d]?.[e.id]?.why || '')}" autocomplete="off">`}
+    </div>`).join('')}
+  </section>`;
+}
+
+// The day's habits: tick what you did, and say why for what you skipped.
+function habitsReviewCard(d) {
+  if (d > todayISO() || !state.habits.length) return '';
+  const done = state.habits.filter(h => habitDone(d, h.id)).length;
+  return `<section class="card routine">
+    ${cardHead('Your habits', `<span class="muted small">${done} of ${state.habits.length} done</span>`)}
+    ${state.habits.map(h => `<div class="routine-item">
+      <div class="list-row">
+        <label class="check ev-check${just('h' + h.id)}" title="Done">
+          <input type="checkbox" data-act="toggle-habit" data-date="${d}" data-id="${h.id}" ${habitDone(d, h.id) ? 'checked' : ''}></label>
+        <span class="grow${habitDone(d, h.id) ? ' muted' : ''}">${esc(h.title)}</span>
+      </div>
+      ${habitDone(d, h.id) ? '' : `<input class="why-input hand" data-hwhy="${h.id}" placeholder="Why not?" value="${esc(habitWhy(d, h.id))}" autocomplete="off">`}
     </div>`).join('')}
   </section>`;
 }
@@ -1012,6 +1033,7 @@ function renderReview() {
       <div class="muted small">Press and slide across the stars. Halves count.</div>
     </section>
     ${routineCard(d)}
+    ${habitsReviewCard(d)}
     <section class="card journal">
       ${field('02', 'good', 'What went well?', 'write freely…')}
       ${field('03', 'wrong', 'What went wrong?', 'just what happened…')}
@@ -1360,6 +1382,10 @@ document.addEventListener('change', e => {
 
 // Review answers save as you type (no re-render, so the cursor stays put).
 document.addEventListener('input', e => {
+  if (e.target.dataset.hwhy) {
+    const log = (state.habitLog[ui.reviewDay] ??= { done: [], total: state.habits.length });
+    (log.why ??= {})[e.target.dataset.hwhy] = e.target.value; save(); return renderHints();
+  }
   if (e.target.dataset.why) { evLog(ui.reviewDay, e.target.dataset.why).why = e.target.value; save(); return renderHints(); }
   const key = e.target.dataset.field;
   if (!key) return;
