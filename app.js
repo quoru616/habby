@@ -58,6 +58,7 @@ const ui = {
   habitDay: todayISO(),     // date shown on Habits
   habitEdit: false,
   goalAdd: null,            // which goal section has its "add" form open
+  cmpWeeks: 2,              // Review: compare the last 7 days with this many weeks earlier
 };
 
 function save() { Store.save(state); }
@@ -468,6 +469,19 @@ function confetti() {
 }
 
 // ---------- Calendar ----------
+// What you logged on a past day, so you can look back and compare.
+function calTimeLog(d) {
+  const items = logItems(d).filter(i => i.spent);
+  if (!items.length) return '';
+  return `<div class="cal-log">
+    <div class="row"><span class="eyebrow grow">Time spent · ${fmtMin(items.reduce((s, i) => s + i.spent, 0))}</span>
+      <button class="chip" data-act="open-review" data-date="${d}">Open review →</button></div>
+    ${items.sort((a, b) => (a.at || '99').localeCompare(b.at || '99')).map(i => `<div class="list-row">
+      <span class="time">${i.at || '—'}</span><span class="dot" style="background:${i.color}"></span>
+      <span class="grow">${esc(i.title)}</span><span class="muted">${fmtMin(i.spent)}</span></div>`).join('')}
+  </div>`;
+}
+
 function renderCalendar() {
   const [y, m] = ui.calMonth.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
@@ -506,6 +520,7 @@ function renderCalendar() {
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
             ${ev.slice(0, 2).map(e => `<span class="cal-ev ${evColor(e)}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${ev.length > 2 ? `<span class="cal-more">+${ev.length - 2}</span>` : ''}
+            ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
             <span class="cal-dots">${ev.slice(0, 3).map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
           </button>`;
         }).join('')}
@@ -524,6 +539,7 @@ function renderCalendar() {
             <span class="grow">${esc(e.title)}${e.yearly ? ' <span class="muted small">every year</span>' : ''}</span>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" title="Delete">${ICON.del}</button>
           </div>`).join('') : '<div class="empty">Nothing important on this day.</div>'}
+        ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
           <input type="text" name="title" placeholder="Something important" required autocomplete="off">
           ${timePicker()}
@@ -576,25 +592,27 @@ function dpDraw(dp) {
 }
 
 // A small time picker: tap an hour, then minutes. Keeps the value in a hidden "time" input.
-function timePicker() {
+function timePicker({ value = '', act = '', kind = '', id = '', ph = 'Any time' } = {}) {
+  const [vh, vm] = value ? value.split(':') : [];
   const hours = Array.from({ length: 24 }, (_, i) => pad(i));
   const mins = Array.from({ length: 12 }, (_, i) => pad(i * 5));
-  return `<div class="tp">
-    <input type="hidden" name="time">
-    <button type="button" class="tp-btn" data-act="tp-open"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tp-label">Any time</span></button>
+  return `<div class="tp${value ? ' set' : ''}"${value ? ` data-h="${vh}" data-m="${vm}"` : ''}>
+    <input type="hidden" name="time" value="${esc(value)}"${act ? ` data-act="${act}" data-kind="${kind}" data-id="${id}"` : ''}>
+    <button type="button" class="tp-btn" data-act="tp-open"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tp-label" data-ph="${ph}">${value || ph}</span></button>
     <div class="tp-pop">
       <div class="tp-cols">
         <div><div class="eyebrow">Hour</div><div class="tp-list">${hours.map(h => `<button type="button" data-act="tp-h" data-v="${h}">${h}</button>`).join('')}</div></div>
         <div><div class="eyebrow">Min</div><div class="tp-list">${mins.map(m => `<button type="button" data-act="tp-m" data-v="${m}">${m}</button>`).join('')}</div></div>
       </div>
-      <button type="button" class="tp-clear" data-act="tp-clear">No time</button>
+      <button type="button" class="tp-clear" data-act="tp-clear">${ph === 'Any time' ? 'No time' : 'Clear'}</button>
     </div>
   </div>`;
 }
 function tpUpdate(tp) {
   const { h, m } = tp.dataset;
   tp.querySelector('input').value = h ? `${h}:${m || '00'}` : '';
-  tp.querySelector('.tp-label').textContent = h ? `${h}:${m || '00'}` : 'Any time';
+  const label = tp.querySelector('.tp-label');
+  label.textContent = h ? `${h}:${m || '00'}` : label.dataset.ph;
   tp.classList.toggle('set', !!h);
   tp.querySelectorAll('[data-act="tp-h"]').forEach(b => b.classList.toggle('on', b.dataset.v === h));
   tp.querySelectorAll('[data-act="tp-m"]').forEach(b => b.classList.toggle('on', b.dataset.v === (m || (h ? '00' : ''))));
@@ -658,6 +676,82 @@ function renderGoals() {
     ${done.length ? `<details><summary>Completed (${done.length})</summary><div class="goals-grid">${done.map(goalCard).join('')}</div></details>` : ''}`;
 }
 
+// ---------- time log: how long the things you did took ----------
+// A done task keeps it on itself (spent: minutes, at: "HH:MM" start); a habit in habitLog[date].time[id].
+const fmtMin = m => !m ? '0m' : [m >= 60 ? Math.floor(m / 60) + 'h' : '', m % 60 ? (m % 60) + 'm' : ''].filter(Boolean).join(' ');
+const toMin = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+function logItems(date) {
+  const tasks = (state.days[date]?.tasks ?? []).filter(t => t.done)
+    .map(t => ({ kind: 'task', id: t.id, title: t.title, spent: t.spent || 0, at: t.at || '', color: 'var(--accent)' }));
+  const times = state.habitLog[date]?.time ?? {};
+  const habits = state.habits.filter(h => habitDone(date, h.id))
+    .map(h => ({ kind: 'habit', id: h.id, title: h.title, spent: times[h.id]?.spent || 0, at: times[h.id]?.at || '', color: h.color }));
+  return [...tasks, ...habits];
+}
+function logEntry(date, kind, id) {
+  if (kind === 'task') return findTask(date, id);
+  const log = state.habitLog[date] ??= { done: [], total: state.habits.length };
+  return (log.time ??= {})[id] ??= {};
+}
+const dayTotal = date => logItems(date).reduce((s, i) => s + i.spent, 0);
+// Minutes per activity over a date range; the same title on different days counts as one activity.
+function minutesByActivity(from, to) {
+  const out = {};
+  for (let d = from; d <= to; d = addDays(d, 1)) logItems(d).forEach(i => {
+    if (i.spent) (out[i.title.trim().toLowerCase()] ??= { title: i.title, min: 0 }).min += i.spent;
+  });
+  return out;
+}
+
+function dayStrip(items) {
+  const spent = items.filter(i => i.spent), timed = spent.filter(i => i.at);
+  if (!spent.length) return '';
+  if (!timed.length) return `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${i.color}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>
+    <div class="muted small">Set “When?” to see it on the day's timeline.</div>`;
+  const S = 6 * 60, E = 24 * 60, pos = m => (Math.min(Math.max(m, S), E) - S) / (E - S) * 100;
+  return `<div class="log-line">
+    ${[6, 9, 12, 15, 18, 21, 24].map(h => `<span class="log-hour" style="left:${pos(h * 60)}%">${h}:00</span>`).join('')}
+    ${timed.map(i => { const a = toMin(i.at);
+      return `<span class="log-block" style="left:${pos(a)}%;width:${Math.max(pos(a + i.spent) - pos(a), 0.8)}%;background:${i.color}" title="${esc(i.at)} ${esc(i.title)} · ${fmtMin(i.spent)}"></span>`; }).join('')}
+  </div>`;
+}
+
+function timeLogCard(d) {
+  const items = logItems(d), total = items.reduce((s, i) => s + i.spent, 0);
+  return `<section class="card timelog">
+    ${cardHead('Where the time went', total ? `<span class="hand log-total">${fmtMin(total)}</span>` : '')}
+    ${items.length ? items.map(i => `<div class="log-row${just('log' + i.id)}">
+        <span class="log-dot" style="background:${i.color}"></span>
+        <span class="grow log-title">${esc(i.title)}${i.kind === 'habit' ? ' <span class="muted small">habit</span>' : ''}</span>
+        ${timePicker({ value: i.at, act: 'log-at', kind: i.kind, id: i.id, ph: 'When?' })}
+        <span class="log-spent hand">${i.spent ? fmtMin(i.spent) : '–'}</span>
+        <span class="log-add">
+          ${i.spent ? `<button class="chip" data-act="log-add" data-kind="${i.kind}" data-id="${i.id}" data-v="-15" title="Take off 15 minutes">−</button>` : ''}
+          ${[15, 30, 60].map(v => `<button class="chip" data-act="log-add" data-kind="${i.kind}" data-id="${i.id}" data-v="${v}">+${fmtMin(v)}</button>`).join('')}
+        </span>
+      </div>`).join('') + dayStrip(items)
+    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits show up here, and you add how long each one took.</div>'}
+  </section>`;
+}
+
+function compareCard(d) {
+  const w = ui.cmpWeeks, back = 7 * w;
+  const now = minutesByActivity(addDays(d, -6), d), then = minutesByActivity(addDays(d, -6 - back), addDays(d, -back));
+  const keys = [...new Set([...Object.keys(now), ...Object.keys(then)])]
+    .sort((a, b) => (now[b]?.min || 0) - (now[a]?.min || 0) || (then[b]?.min || 0) - (then[a]?.min || 0));
+  const sum = o => Object.values(o).reduce((s, x) => s + x.min, 0);
+  const diff = (a, b) => a === b ? '<span class="cmp-diff">=</span>'
+    : `<span class="cmp-diff ${b > a ? 'up' : 'down'}">${b > a ? '+' : '−'}${fmtMin(Math.abs(b - a))}</span>`;
+  const row = (title, a, b, cls = '') => `<div class="cmp-row ${cls}"><span class="grow">${title}</span><span class="muted">${fmtMin(a)}</span><span class="muted">→</span><b>${fmtMin(b)}</b>${diff(a, b)}</div>`;
+  return `<section class="card">
+    ${cardHead('Compare weeks', `<span class="chips">${[1, 2, 4].map(n => `<button class="chip${n === w ? ' on' : ''}" data-act="cmp-weeks" data-w="${n}">${n}w ago</button>`).join('')}</span>`)}
+    <div class="muted small cmp-sub">${fmt(addDays(d, -6 - back), { day: 'numeric', month: 'short' })}–${fmt(addDays(d, -back), { day: 'numeric', month: 'short' })} → ${fmt(addDays(d, -6), { day: 'numeric', month: 'short' })}–${fmt(d, { day: 'numeric', month: 'short' })}</div>
+    ${keys.length ? keys.map(k => row(esc((now[k] || then[k]).title), then[k]?.min || 0, now[k]?.min || 0)).join('') + row('Total', sum(then), sum(now), 'cmp-total')
+      : '<div class="empty">Log time for a while, then compare weeks here.</div>'}
+  </section>`;
+}
+
 // ---------- Review ----------
 // Rating of the day: 0.5 to 5 stars in half steps. Old 1-5 "mood" values still count.
 const rating = r => r.rating ?? r.mood ?? 0;
@@ -676,6 +770,24 @@ function hints(date) {
   else if (p.pct < 50) out.push(`Only ${p.done} of ${p.total} tasks done. Plan fewer tasks tomorrow, or split big ones into small subtasks.`);
   else out.push(`${p.done} of ${p.total} tasks done. Move what is left to tomorrow if it still matters.`);
 
+  const items = logItems(date), total = items.reduce((s, i) => s + i.spent, 0);
+  if (items.length && !total) out.push('Add how long your done tasks took (“Where the time went”). Then these tips can use real time, not guesses.');
+  if (total) {
+    const top = items.reduce((a, b) => (b.spent > a.spent ? b : a));
+    out.push(`${fmtMin(total)} logged. Most of it went to “${esc(top.title)}”: ${fmtMin(top.spent)}, ${Math.round(top.spent / total * 100)}% of the day.`);
+    const past = [1, 2, 3, 4, 5, 6, 7].map(k => dayTotal(addDays(date, -k))).filter(Boolean);
+    if (past.length >= 3) {
+      const avg = Math.round(past.reduce((s, x) => s + x, 0) / past.length);
+      if (total > avg * 1.3) out.push(`That is more than your usual ${fmtMin(avg)} a day. Good push; keep the pace you can repeat.`);
+      else if (total < avg * 0.7) out.push(`That is less than your usual ${fmtMin(avg)} a day. One focused block tomorrow morning brings it back.`);
+    }
+    const timed = items.filter(i => i.at && i.spent);
+    if (timed.length) {
+      const start = Math.min(...timed.map(i => toMin(i.at))), end = Math.max(...timed.map(i => toMin(i.at) + i.spent));
+      if (start >= 13 * 60) out.push(`The day's work started at ${pad(Math.floor(start / 60))}:${pad(start % 60)}. Try one task before noon tomorrow.`);
+      if (end > 23 * 60) out.push('You were still going after 23:00. Finishing earlier protects tomorrow.');
+    }
+  }
   if (rating(r) && rating(r) <= 2) out.push('A hard day. Leave some time to rest tomorrow and get enough sleep.');
   if (r.change?.trim()) out.push(`You want to change: “${esc(r.change.trim())}”. Add one small concrete task for it tomorrow.`);
   if (r.focus?.trim() && !(state.days[tomorrow]?.tasks ?? []).some(t => t.title === r.focus.trim()))
@@ -706,7 +818,7 @@ function renderReview() {
     <textarea id="f-${key}" class="lined hand" data-field="${key}" placeholder="${ph}">${esc(r[key])}</textarea></div>`;
 
   const v = rating(r);
-  return `<div class="grid">
+  return `<div class="grid review-grid">
     <div class="stack">
     <section class="card rate-card">
       <div class="journal-head">
@@ -732,15 +844,18 @@ function renderReview() {
       ${field('04', 'focus', 'Main focus for tomorrow?', 'one thing that matters most…')}
       <div class="muted small">Saved as you write.</div>
     </section>
+    ${compareCard(d)}
     </div>
 
     <div class="stack">
+      ${timeLogCard(d)}
       <section class="card">
         ${cardHead('The day in numbers')}
         <div class="stats">
           <div class="stat"><b>${p.done}<small>/${p.total}</small></b><span class="eyebrow">Tasks</span></div>
           <div class="stat"><b>${hDone}<small>/${state.habits.length}</small></b><span class="eyebrow">Habits</span></div>
           <div class="stat"><b>${v || '–'}<small>${v ? ' ★' : ''}</small></b><span class="eyebrow">Day</span></div>
+          <div class="stat"><b>${fmtMin(dayTotal(d))}</b><span class="eyebrow">Time</span></div>
         </div>
       </section>
       <section class="card">
@@ -930,8 +1045,20 @@ const actions = {
     const tp = el.closest('.tp');
     if (!tp.dataset.h) tp.dataset.h = pad(new Date().getHours());
     tp.dataset.m = el.dataset.v; tpUpdate(tp); tp.classList.remove('open');
+    tp.querySelector('input').dispatchEvent(new Event('change', { bubbles: true }));
   },
-  'tp-clear'(el) { const tp = el.closest('.tp'); delete tp.dataset.h; delete tp.dataset.m; tpUpdate(tp); tp.classList.remove('open'); },
+  'tp-clear'(el) {
+    const tp = el.closest('.tp'); delete tp.dataset.h; delete tp.dataset.m; tpUpdate(tp); tp.classList.remove('open');
+    tp.querySelector('input').dispatchEvent(new Event('change', { bubbles: true }));
+  },
+  'log-add'(el) {
+    const e = logEntry(ui.reviewDay, el.dataset.kind, el.dataset.id);
+    e.spent = Math.max(0, (e.spent || 0) + +el.dataset.v);
+    ui.just = 'log' + el.dataset.id;
+    commit();
+  },
+  'open-review'(el) { ui.reviewDay = el.dataset.date; location.hash = '#review'; },
+  'cmp-weeks'(el) { ui.cmpWeeks = +el.dataset.w; render(); },
 
   'cal-month'(el) {
     const step = +el.dataset.step;
@@ -1000,6 +1127,10 @@ document.addEventListener('change', e => {
   const act = e.target.dataset.act;
   if (act === 'goal-deadline') {
     state.goals.find(g => g.id === e.target.dataset.id).deadline = e.target.value || null;
+    return commit();
+  }
+  if (act === 'log-at') {
+    logEntry(ui.reviewDay, e.target.dataset.kind, e.target.dataset.id).at = e.target.value;
     return commit();
   }
   if (!e.target.value) return;

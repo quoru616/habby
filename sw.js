@@ -1,5 +1,5 @@
 // Offline support: network first, so updates show at once; the cache is the fallback when offline.
-const CACHE = 'dashboard-v3';
+const CACHE = 'dashboard-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'sync.js', 'manifest.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
