@@ -1,5 +1,5 @@
 // Offline support: network first, so updates show at once; the cache is the fallback when offline.
-const CACHE = 'dashboard-v6';
+const CACHE = 'dashboard-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'sync.js', 'manifest.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -10,11 +10,13 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
+const sameOrigin = r => new URL(r.url).origin === self.location.origin;
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (new URL(e.request.url).hostname.endsWith('supabase.co')) return; // live data, never cached
   e.respondWith(
-    fetch(e.request).then(res => {
+    // own files: ask the server every time (GitHub Pages lets browsers reuse old copies for 10 min)
+    (sameOrigin(e.request) ? fetch(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' }) : fetch(e.request)).then(res => {
       if (res.ok || res.type === 'opaque') {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy));
