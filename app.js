@@ -14,7 +14,7 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   del: '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
-  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path pathLength="1" d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
   nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
@@ -596,7 +596,7 @@ function renderCalendar() {
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
           return `<button class="${cls}" data-act="cal-pick" data-date="${d}"${info.photo ? ` style="--photo:url('${info.photo}')"` : ''}>
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
-            ${info.fav ? `<span class="cal-fav" title="Favourite day">${ICON.heart}</span>` : ''}
+            ${info.fav ? `<span class="cal-fav${just('fav' + d)}" title="Favourite day">${ICON.heart}</span>` : ''}
             ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
             <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
