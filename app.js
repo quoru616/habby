@@ -1517,7 +1517,7 @@ document.getElementById('goal-file').addEventListener('change', async e => {
   const file = e.target.files[0], g = state.goals.find(g => g.id === ui.photoGoal);
   e.target.value = '';
   if (!file || !g) return;
-  try { const p = await cropImage(file, 720, 400, 0.72); if (p) { g.photo = p; commit(); } }
+  try { const p = await cropImage(file, 800, 400, 0.72); if (p) { g.photo = p; commit(); } }
   catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 
