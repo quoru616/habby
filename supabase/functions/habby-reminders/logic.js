@@ -32,7 +32,8 @@ export function eventsOn(data, date) {
 export function dashboardMessages(data, date, time, force = '') {
   const out = [];
   const tasks = data.days?.[date]?.tasks ?? [];
-  const habits = data.habits ?? [];
+  // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
+  const habits = (data.habits ?? []).filter(h => !h.days?.length || h.days.includes(dow(date)));
   const doneHabits = data.habitLog?.[date]?.done ?? [];
   const events = eventsOn(data, date);
 

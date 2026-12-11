@@ -10,6 +10,9 @@ const Store = {
   load() {
     const raw = localStorage.getItem(this.KEY);
     if (!raw) return this.empty();
+    // one-off safety copy of the data as it was before Habby version 3 (never overwritten).
+    // Skipped when large: two copies could fill the browser's storage and block saving.
+    try { if (raw.length < 800000 && !localStorage.getItem('dashboard-backup-v2')) localStorage.setItem('dashboard-backup-v2', raw); } catch {}
     try {
       return { ...this.empty(), ...JSON.parse(raw) };
     } catch {

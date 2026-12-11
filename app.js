@@ -64,7 +64,6 @@ const ui = {
   habitDay: todayISO(),     // date shown on Habits
   habitEdit: false,
   goalAdd: null,            // which goal section has its "add" form open
-  cmpWeeks: 2,              // Review: compare the last 7 days with this many weeks earlier
 };
 
 function save() { Store.save(state); }
@@ -90,20 +89,39 @@ const evWhy = (date, e) => {
 };
 const newTask = title => ({ id: uid(), title, done: false, subtasks: [] });
 
-// ---------- habits: the same list every day ----------
-// habitLog[date] = { done: [habit ids], total: how many habits existed when you last ticked that day }
-const habitDay = date => state.habitLog[date] ?? { done: [], total: state.habits.length };
+// ---------- habits: a list for every day, or only some weekdays (h.days = [0..6], Mon = 0) ----------
+// habitLog[date] = { done: [habit ids], total: how many habits were planned for that day when you last ticked it }
+const habitOn = (h, date) => !h.days?.length || h.days.includes(dow(date));
+const habitsOn = date => state.habits.filter(h => habitOn(h, date));
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const daysLabel = h => !h.days?.length || h.days.length === 7 ? 'every day' : h.days.map(i => WD[i]).join(', ');
+const habitDay = date => state.habitLog[date] ?? { done: [], total: habitsOn(date).length };
 const habitDone = (date, id) => habitDay(date).done.includes(id);
 // habitLog[date].why[habitId] = reason a habit was skipped that day
 const habitWhy = (date, id) => state.habitLog[date]?.why?.[id] ?? '';
+// How many of the day's habits are ticked. Past days keep what was ticked (their total was fixed then),
+// so changing a habit's weekdays never rewrites history; today and later ignore ticks of habits not planned.
+function habitsDoneCount(date) {
+  const log = state.habitLog[date];
+  if (!log) return 0;
+  if (date < todayISO()) return log.done.length;
+  return log.done.filter(id => { const h = state.habits.find(x => x.id === id); return !h || habitOn(h, date); }).length;
+}
 function habitsComplete(date) {
   const log = state.habitLog[date];
-  return !!log && log.total > 0 && log.done.length >= log.total;
+  return !!log && log.total > 0 && habitsDoneCount(date) >= log.total;
 }
+// Counts days with every planned habit done. One missed day is forgiven ("never miss twice"):
+// two misses in a row end the streak. Days with no habits planned are skipped.
 function streak() {
-  let d = todayISO(), n = 0;
+  let d = todayISO(), n = 0, missed = 0;
   if (!habitsComplete(d)) d = addDays(d, -1); // today still counts as "in progress"
-  while (habitsComplete(d)) { n++; d = addDays(d, -1); }
+  const first = Object.keys(state.habitLog).sort()[0];
+  while (first && d >= first) {
+    if (habitsComplete(d)) { n++; missed = 0; }
+    else if (habitsOn(d).length && ++missed === 2) break;
+    d = addDays(d, -1);
+  }
   return n;
 }
 
@@ -280,28 +298,6 @@ function tasksCard(d) {
   </section>`;
 }
 
-function progressCard(d) {
-  const p = dayProgress(d);
-  // tasks done over the last 7 days, ending on the shown day
-  let weekDone = 0, weekTotal = 0;
-  for (let i = 0; i < 7; i++) { const w = dayProgress(addDays(d, -i)); weekDone += w.done; weekTotal += w.total; }
-  return `<section class="card">
-    ${cardHead('Progress')}
-    <div class="progress">
-      <div class="ring">
-        <svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="38"/>
-          <circle class="val" cx="48" cy="48" r="38" data-anim="ring" data-to="${p.pct}"/></svg>
-        <b data-anim="ring-num" data-to="${p.pct}">${p.pct}%</b>
-      </div>
-      <div class="mini-stats">
-        <div><span class="muted">Main tasks</span><b>${p.done}/${p.total}</b></div>
-        <div><span class="muted">Subtasks</span><b>${p.subDone}/${p.subTotal}</b></div>
-        <div><span class="muted">Last 7 days</span><b>${weekDone}/${weekTotal}</b></div>
-      </div>
-    </div>
-  </section>`;
-}
-
 function scheduleCard(d) {
   const ev = eventsOn(d);
   return `<section class="card">
@@ -312,24 +308,23 @@ function scheduleCard(d) {
         <span class="time">${e.time ? esc(e.time) : '—'}</span>
         <span class="grow">${e.yearly ? '🎂 ' : ''}${esc(e.title)}</span>
       </div>`).join('') : '<div class="empty">Nothing in the calendar for this day.</div>'}
+    ${comingUp(d)}
   </section>`;
 }
 
-function upcomingCard(d) {
+// The next few one-off things (no classes or workdays) and planned tasks, under the day's schedule.
+function comingUp(d) {
   const items = [];
   for (let i = 1; i <= 7; i++) {
     const day = addDays(d, i);
     eventsOn(day).filter(e => !e.weekly && !e.workdays).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
     (state.days[day]?.tasks ?? []).filter(t => !t.done).forEach(t => items.push({ day, title: t.title, color: 'c-purple' }));
   }
-  return `<section class="card">
-    ${cardHead('Coming up', `<a class="link" href="#calendar">Calendar ${ICON.arrow}</a>`)}
-    ${items.length ? items.slice(0, 7).map(x => `<div class="list-row">
-        <span class="dot ${x.color}"></span>
-        <span class="grow">${esc(x.title)}${x.time ? ` <span class="muted small">${esc(x.time)}</span>` : ''}</span>
-        ${dateTag(x.day)}
-      </div>`).join('') : '<div class="empty">Nothing planned for the next 7 days.</div>'}
-  </section>`;
+  return items.length ? `<div class="eyebrow coming-up">Coming up</div>${items.slice(0, 4).map(x => `<div class="list-row">
+      <span class="dot ${x.color}"></span>
+      <span class="grow">${esc(x.title)}${x.time ? ` <span class="muted small">${esc(x.time)}</span>` : ''}</span>
+      ${dateTag(x.day)}
+    </div>`).join('')}` : '';
 }
 
 function goalProgress(g) {
@@ -358,15 +353,15 @@ function goalsMiniCard() {
 }
 
 function habitsMiniCard(d) {
-  const done = state.habits.filter(h => habitDone(d, h.id)).length;
+  const list = habitsOn(d), done = list.filter(h => habitDone(d, h.id)).length;
   const s = streak();
   return `<section class="card">
     ${cardHead('Habits', `<a class="link" href="#habits">Open ${ICON.arrow}</a>`)}
-    ${state.habits.length ? `<div class="pills">${state.habits.map(h => `
+    ${list.length ? `<div class="pills">${list.map(h => `
         <button class="pill ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
           <span class="habit-fill"></span><span>${esc(h.title)}</span></button>`).join('')}</div>
-      <div class="muted small" style="margin-top:12px">${done} of ${state.habits.length} done${s ? ` · ${s} day streak` : ''}</div>`
-      : '<div class="empty">No habits yet. <a href="#habits">Add your daily routine</a>.</div>'}
+      <div class="muted small" style="margin-top:12px">${done} of ${list.length} done${s ? ` · ${s} day streak` : ''}</div>`
+      : `<div class="empty">${state.habits.length ? 'No habits planned for this day.' : 'No habits yet. <a href="#habits">Add your daily routine</a>.'}</div>`}
   </section>`;
 }
 
@@ -378,7 +373,7 @@ function weekDoneCard(d) {
     const routine = eventsOn(day).filter(e => !e.yearly);
     const kinds = [
       { done: tasks.filter(t => t.done).length, plan: tasks.length },
-      { done: log?.done.length ?? 0, plan: log?.total ?? (day <= today ? state.habits.length : 0) },
+      { done: habitsDoneCount(day), plan: log?.total ?? (day <= today ? habitsOn(day).length : 0) },
       { done: routine.filter(e => evDone(day, e.id)).length, plan: routine.length },
     ];
     return { day, kinds, done: kinds.reduce((a, k) => a + k.done, 0), plan: kinds.reduce((a, k) => a + k.plan, 0) };
@@ -412,13 +407,11 @@ function renderToday() {
     <div class="today-grid">
       ${tasksCard(d)}
       <div class="stack today-a">
-        ${progressCard(d)}
         ${habitsMiniCard(d)}
         ${scheduleCard(d)}
       </div>
       <div class="stack today-b">
         ${weekDoneCard(d)}
-        ${upcomingCard(d)}
         ${goalsMiniCard()}
       </div>
     </div>`;
@@ -430,7 +423,8 @@ function renderHabits() {
   const today = todayISO();
   const monday = addDays(d, -((parse(d).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const done = state.habits.filter(h => habitDone(d, h.id)).length;
+  const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d));
+  const done = list.filter(h => habitDone(d, h.id)).length;
   const s = streak();
   return `<div class="grid">
     <section class="card">
@@ -441,10 +435,10 @@ function renderHabits() {
           <span>${fmt(w, { weekday: 'short' }).slice(0, 2)}</span><b>${parse(w).getDate()}</b></button>`).join('')}
       </div>
       <div class="habits">
-        ${state.habits.map(h => `<div class="row">
+        ${list.map(h => `<div class="row">
           <button class="habit ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
             <span class="habit-fill"></span>
-            <span class="grow">${esc(h.title)}${h.timed ? `<span class="habit-timed" title="Takes time: log minutes in Review">${ICON.clock}</span>` : ''}</span>
+            <span class="grow">${esc(h.title)}${h.timed ? `<span class="habit-timed" title="Takes time: log minutes in Review">${ICON.clock}</span>` : ''}${h.days?.length && h.days.length < 7 ? `<span class="habit-days">${daysLabel(h)}</span>` : ''}</span>
             <span class="habit-check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
           </button>
           ${ui.habitEdit ? `
@@ -453,6 +447,7 @@ function renderHabits() {
         </div>`).join('')}
       </div>
       ${!state.habits.length ? '<div class="empty">Add the things you want to do every day.</div>' : ''}
+      ${off.length ? `<div class="muted small habits-off">Not on ${d === today ? 'today' : fmt(d, { weekday: 'long' })}: ${off.map(h => `<button class="chip" data-act="habit-menu" data-id="${h.id}" title="Change, move or delete">${esc(h.title)} · ${daysLabel(h)}</button>`).join(' ')}</div>` : ''}
       <form class="add-task" data-form="add-habit">
         <input type="text" name="title" class="grow" placeholder="New daily habit" autocomplete="off">
         <button class="btn">Add</button>
@@ -464,7 +459,7 @@ function renderHabits() {
         ${cardHead('Streak')}
         <div class="row" style="align-items:flex-end;gap:14px">
           <span class="streak-num">${s}</span>
-          <span class="muted" style="padding-bottom:10px">${s === 1 ? 'day' : 'days'} in a row with every habit done</span>
+          <span class="muted" style="padding-bottom:10px">${s === 1 ? 'day' : 'days'} with every habit done<br><span class="small">One missed day is fine. Two in a row ends it.</span></span>
         </div>
         ${squiggle(180, 24, 5)}
       </section>
@@ -473,10 +468,10 @@ function renderHabits() {
         <div class="progress">
           <div class="ring">
             <svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="38"/>
-              <circle class="val" cx="48" cy="48" r="38" data-anim="hring" data-to="${state.habits.length ? Math.round(done / state.habits.length * 100) : 0}"/></svg>
-            <b data-anim="hring-num" data-to="${state.habits.length ? Math.round(done / state.habits.length * 100) : 0}"></b>
+              <circle class="val" cx="48" cy="48" r="38" data-anim="hring" data-to="${list.length ? Math.round(done / list.length * 100) : 0}"/></svg>
+            <b data-anim="hring-num" data-to="${list.length ? Math.round(done / list.length * 100) : 0}"></b>
           </div>
-          <div class="muted">${done} of ${state.habits.length} habits done.${habitsComplete(d) ? '<br>Whole routine finished.' : ''}</div>
+          <div class="muted">${done} of ${list.length} habits done.${habitsComplete(d) ? '<br>Whole routine finished.' : ''}</div>
         </div>
       </section>
     </div>
@@ -501,9 +496,9 @@ function habitGraph() {
       const d = addDays(monday, i);
       if (d > today) { cells += '<span class="gcell future"></span>'; continue; }
       const log = state.habitLog[d];
-      const ratio = log?.total ? log.done.length / log.total : 0;
+      const ratio = log?.total ? habitsDoneCount(d) / log.total : 0;
       const lvl = ratio >= 1 ? 4 : ratio > 0.66 ? 3 : ratio > 0.33 ? 2 : ratio > 0 ? 1 : 0;
-      cells += `<button class="gcell l${lvl}" data-act="habit-day" data-date="${d}" title="${fmt(d, { day: 'numeric', month: 'short' })}: ${log ? log.done.length + ' of ' + log.total : 'nothing'} done"></button>`;
+      cells += `<button class="gcell l${lvl}" data-act="habit-day" data-date="${d}" title="${fmt(d, { day: 'numeric', month: 'short' })}: ${log ? habitsDoneCount(d) + ' of ' + log.total : 'nothing'} done"></button>`;
     }
     cols += `<div class="gcol">${cells}</div>`;
   }
@@ -560,6 +555,18 @@ function calTimeLog(d) {
       <span class="time">${i.at || '—'}</span><span class="dot" style="background:${actColor(i, slots)}"></span>
       <span class="grow">${esc(i.title)}</span><span class="muted">${fmtMin(i.spent)}</span></div>`).join('')}
   </div>`;
+}
+
+// Days marked with a heart, newest first, with their photo if there is one.
+function favDaysCard() {
+  const favs = Object.keys(state.dayInfo ?? {}).filter(d => state.dayInfo[d].fav).sort().reverse();
+  if (!favs.length) return '';
+  return `<section class="card">
+    ${cardHead('Favourite days', `<span class="fav-count">${ICON.heart}${favs.length}</span>`)}
+    <div class="fav-days">${favs.map(d => `<button class="fav-day${dayInfo(d).photo ? ' has-photo' : ''}" data-act="cal-pick" data-date="${d}"${dayInfo(d).photo ? ` style="--photo:url('${dayInfo(d).photo}')"` : ''}>
+      <b>${parse(d).getDate()}</b><span>${fmt(d, { month: 'short', year: 'numeric' })}</span>
+    </button>`).join('')}</div>
+  </section>`;
 }
 
 function renderCalendar() {
@@ -640,6 +647,7 @@ function renderCalendar() {
         </form>
       </section>
 
+      ${favDaysCard()}
       <section class="card">
         ${cardHead('Next 30 days')}
         ${upcoming.length ? upcoming.map(e => `<div class="list-row">
@@ -804,7 +812,7 @@ function logItems(date) {
 }
 function logEntry(date, kind, id) {
   if (kind === 'task') return findTask(date, id);
-  const log = state.habitLog[date] ??= { done: [], total: state.habits.length };
+  const log = state.habitLog[date] ??= { done: [], total: habitsOn(date).length };
   return (log.time ??= {})[id] ??= {};
 }
 // Each activity keeps one chart colour: slots go out in the order activities were first logged (max 6, then "Other").
@@ -831,14 +839,6 @@ function parseDuration(text) {
   return h || mi ? Math.min(1440, Math.round((h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0))) : null;
 }
 const dayTotal = date => logItems(date).reduce((s, i) => s + i.spent, 0);
-// Minutes per activity over a date range; the same title on different days counts as one activity.
-function minutesByActivity(from, to) {
-  const out = {};
-  for (let d = from; d <= to; d = addDays(d, 1)) logItems(d).forEach(i => {
-    if (i.spent) (out[i.title.trim().toLowerCase()] ??= { title: i.title, min: 0 }).min += i.spent;
-  });
-  return out;
-}
 
 // How the day's logged time splits between activities.
 function dayStrip(items) {
@@ -902,23 +902,6 @@ function weekChart(d) {
   </section>`;
 }
 
-function compareCard(d) {
-  const w = ui.cmpWeeks, back = 7 * w;
-  const now = minutesByActivity(addDays(d, -6), d), then = minutesByActivity(addDays(d, -6 - back), addDays(d, -back));
-  const keys = [...new Set([...Object.keys(now), ...Object.keys(then)])]
-    .sort((a, b) => (now[b]?.min || 0) - (now[a]?.min || 0) || (then[b]?.min || 0) - (then[a]?.min || 0));
-  const sum = o => Object.values(o).reduce((s, x) => s + x.min, 0);
-  const diff = (a, b) => a === b ? '<span class="cmp-diff">=</span>'
-    : `<span class="cmp-diff ${b > a ? 'up' : 'down'}">${b > a ? '+' : '−'}${fmtMin(Math.abs(b - a))}</span>`;
-  const row = (title, a, b, cls = '') => `<div class="cmp-row ${cls}"><span class="grow">${title}</span><span class="muted">${fmtMin(a)}</span><span class="muted">→</span><b>${fmtMin(b)}</b>${diff(a, b)}</div>`;
-  return `<section class="card">
-    ${cardHead('Compare weeks', `<span class="chips">${[1, 2, 4].map(n => `<button class="chip${n === w ? ' on' : ''}" data-act="cmp-weeks" data-w="${n}">${n}w ago</button>`).join('')}</span>`)}
-    <div class="muted small cmp-sub">${fmt(addDays(d, -6 - back), { day: 'numeric', month: 'short' })}–${fmt(addDays(d, -back), { day: 'numeric', month: 'short' })} → ${fmt(addDays(d, -6), { day: 'numeric', month: 'short' })}–${fmt(d, { day: 'numeric', month: 'short' })}</div>
-    ${keys.length ? keys.map(k => row(esc((now[k] || then[k]).title), then[k]?.min || 0, now[k]?.min || 0)).join('') + row('Total', sum(then), sum(now), 'cmp-total')
-      : '<div class="empty">Log time for a while, then compare weeks here.</div>'}
-  </section>`;
-}
-
 // ---------- Review ----------
 // Rating of the day: 0.5 to 5 stars in half steps. Old 1-5 "mood" values still count.
 const rating = r => r.rating ?? r.mood ?? 0;
@@ -961,7 +944,7 @@ function hints(date) {
     out.push(`Tomorrow's focus: “${esc(r.focus.trim())}”. <button class="chip" data-act="add-focus">+ Add to tomorrow</button>`);
 
   const missed = date <= todayISO() ? eventsOn(date).filter(e => !e.yearly && !evDone(date, e.id) && !state.eventLog?.[date]?.[e.id]?.why?.trim()) : [];
-  const skipped = date <= todayISO() ? state.habits.filter(h => !habitDone(date, h.id) && !habitWhy(date, h.id).trim()) : [];
+  const skipped = date <= todayISO() ? habitsOn(date).filter(h => !habitDone(date, h.id) && !habitWhy(date, h.id).trim()) : [];
   if (skipped.length) out.push(`Habits not done: ${skipped.map(h => esc(h.title)).join(', ')}. Tick them, or write why.`);
   if (missed.length) out.push(`Not ticked in your routine: ${missed.map(e => esc(e.title)).join(', ')}. Tick it, or write why it didn't happen.`);
   eventsOn(tomorrow).forEach(e => out.push(`Tomorrow: ${esc(e.title)}${e.time ? ' at ' + esc(e.time) : ''}.`));
@@ -979,46 +962,35 @@ function renderHints() {
   if (el) el.innerHTML = hints(ui.reviewDay).map((h, i) => `<li><span class="hint-n">${pad(i + 1)}</span><span>${h}</span></li>`).join('');
 }
 
-// The day's calendar items: tick what happened, and say why for what did not.
-function routineCard(d) {
-  const ev = d > todayISO() ? [] : eventsOn(d).filter(e => !e.yearly);
-  if (!ev.length) return '';
-  const done = ev.filter(e => evDone(d, e.id)).length;
+// The day's routine (calendar) and habits in one card. Done ones collapse into a line of chips
+// (tap to untick); what did not happen gets a tick box and an optional "Why not?".
+function dayCheckCard(d) {
+  if (d > todayISO()) return '';
+  const ev = eventsOn(d).filter(e => !e.yearly), hs = habitsOn(d);
+  if (!ev.length && !hs.length) return '';
+  const items = [
+    ...ev.map(e => ({ title: e.title, time: e.time, done: evDone(d, e.id), act: 'toggle-ev', id: e.id, why: state.eventLog?.[d]?.[e.id]?.why || '', whyAttr: 'data-why' })),
+    ...hs.map(h => ({ title: h.title, done: habitDone(d, h.id), act: 'toggle-habit', id: h.id, why: habitWhy(d, h.id), whyAttr: 'data-hwhy', habit: true })),
+  ];
+  const done = items.filter(x => x.done), left = items.filter(x => !x.done);
   return `<section class="card routine">
-    ${cardHead('Your routine', `<span class="muted small">${done} of ${ev.length} done</span>`)}
-    ${ev.map(e => `<div class="routine-item">
+    ${cardHead('Your day', `<span class="muted small">${done.length} of ${items.length} done</span>`)}
+    ${left.map(x => `<div class="routine-item">
       <div class="list-row">
-        ${evCheck(d, e)}
-        <span class="time">${e.time ? esc(e.time) : '—'}</span>
-        <span class="grow${evDone(d, e.id) ? ' muted' : ''}">${esc(e.title)}</span>
+        <label class="check ev-check${just((x.habit ? 'h' : 'e' + d) + x.id)}" title="Done">
+          <input type="checkbox" data-act="${x.act}" data-date="${d}" data-id="${x.id}"></label>
+        ${x.time ? `<span class="time">${esc(x.time)}</span>` : ''}
+        <span class="grow">${esc(x.title)}${x.habit ? ' <span class="muted small">habit</span>' : ''}</span>
       </div>
-      ${evDone(d, e.id) ? '' : `<input class="why-input hand" data-why="${e.id}" placeholder="Why not?" value="${esc(state.eventLog?.[d]?.[e.id]?.why || '')}" autocomplete="off">`}
+      <input class="why-input hand" ${x.whyAttr}="${x.id}" placeholder="Why not? (optional)" value="${esc(x.why)}" autocomplete="off">
     </div>`).join('')}
-  </section>`;
-}
-
-// The day's habits: tick what you did, and say why for what you skipped.
-function habitsReviewCard(d) {
-  if (d > todayISO() || !state.habits.length) return '';
-  const done = state.habits.filter(h => habitDone(d, h.id)).length;
-  return `<section class="card routine">
-    ${cardHead('Your habits', `<span class="muted small">${done} of ${state.habits.length} done</span>`)}
-    ${state.habits.map(h => `<div class="routine-item">
-      <div class="list-row">
-        <label class="check ev-check${just('h' + h.id)}" title="Done">
-          <input type="checkbox" data-act="toggle-habit" data-date="${d}" data-id="${h.id}" ${habitDone(d, h.id) ? 'checked' : ''}></label>
-        <span class="grow${habitDone(d, h.id) ? ' muted' : ''}">${esc(h.title)}</span>
-      </div>
-      ${habitDone(d, h.id) ? '' : `<input class="why-input hand" data-hwhy="${h.id}" placeholder="Why not?" value="${esc(habitWhy(d, h.id))}" autocomplete="off">`}
-    </div>`).join('')}
+    ${done.length ? `<div class="done-line"><span class="eyebrow">Done</span>${done.map(x => `<button class="chip on" data-act="${x.act}" data-date="${d}" data-id="${x.id}" title="Tap to untick">✓ ${esc(x.title)}</button>`).join('')}</div>` : ''}
   </section>`;
 }
 
 function renderReview() {
   const d = ui.reviewDay;
   const r = review(d);
-  const p = dayProgress(d);
-  const hDone = state.habits.filter(h => habitDone(d, h.id)).length;
   const field = (n, key, label, ph) => `<div class="q">
     <label for="f-${key}"><span class="q-n">${n}</span>${label}</label>
     <textarea id="f-${key}" class="lined hand" data-field="${key}" placeholder="${ph}">${esc(r[key])}</textarea></div>`;
@@ -1044,8 +1016,7 @@ function renderReview() {
       </div>
       <div class="muted small">Press and slide across the stars. Halves count.</div>
     </section>
-    ${routineCard(d)}
-    ${habitsReviewCard(d)}
+    ${dayCheckCard(d)}
     <section class="card journal">
       ${field('02', 'good', 'What went well?', 'write freely…')}
       ${field('03', 'wrong', 'What went wrong?', 'just what happened…')}
@@ -1060,20 +1031,10 @@ function renderReview() {
       <div class="muted small">Saved as you write.</div>
     </section>
     ${weekChart(d)}
-    ${compareCard(d)}
     </div>
 
     <div class="stack">
       ${timeLogCard(d)}
-      <section class="card">
-        ${cardHead('The day in numbers')}
-        <div class="stats">
-          <div class="stat"><b>${p.done}<small>/${p.total}</small></b><span class="eyebrow">Tasks</span></div>
-          <div class="stat"><b>${hDone}<small>/${state.habits.length}</small></b><span class="eyebrow">Habits</span></div>
-          <div class="stat"><b>${v || '–'}<small>${v ? ' ★' : ''}</small></b><span class="eyebrow">Day</span></div>
-          <div class="stat"><b>${fmtMin(dayTotal(d))}</b><span class="eyebrow">Time</span></div>
-        </div>
-      </section>
       <section class="card">
         ${cardHead('Recommendations')}
         <ul class="hints" id="hints"></ul>
@@ -1219,7 +1180,7 @@ const actions = {
     const wasComplete = habitsComplete(date);
     const log = (state.habitLog[date] ??= { done: [], total: 0 });
     log.done = log.done.includes(id) ? log.done.filter(x => x !== id) : [...log.done, id];
-    log.total = state.habits.length;
+    log.total = habitsOn(date).length;
     ui.just = 'h' + id;
     commit();
     if (!wasComplete && habitsComplete(date)) confetti();
@@ -1230,6 +1191,18 @@ const actions = {
     const h = state.habits.find(h => h.id === el.dataset.id);
     const v = ask('Rename habit', h.title);
     if (v) { h.title = v; commit(); }
+  },
+  'habit-menu'(el) { openHabitMenu(el); }, // habits not planned on the shown day: open their menu with a tap
+  // choose the weekdays of a habit; all seven (or none) = every day
+  'habit-wday'(el) {
+    const h = state.habits.find(h => h.id === el.dataset.id), k = +el.dataset.k;
+    const days = new Set(h.days?.length ? h.days : [0, 1, 2, 3, 4, 5, 6]);
+    if (days.has(k)) { if (days.size > 1) days.delete(k); } else days.add(k);
+    if (days.size === 7) delete h.days; else h.days = [...days].sort();
+    const log = state.habitLog[todayISO()]; // today's plan changed, so its total does too
+    if (log) log.total = habitsOn(todayISO()).length;
+    el.closest('.hm-days').querySelectorAll('button').forEach(b => b.classList.toggle('on', !h.days || h.days.includes(+b.dataset.k)));
+    commit();
   },
   'habit-timed'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
@@ -1289,7 +1262,6 @@ const actions = {
   },
   'open-review'(el) { ui.reviewDay = el.dataset.date; location.hash = '#review'; },
   'rday-set'(el) { ui.reviewDay = el.dataset.date; render(); },
-  'cmp-weeks'(el) { ui.cmpWeeks = +el.dataset.w; render(); },
 
   'cal-month'(el) {
     const step = +el.dataset.step;
@@ -1399,6 +1371,7 @@ function openHabitMenu(el) {
   m.className = 'habit-menu';
   m.innerHTML = `<button data-act="rename-habit" data-id="${id}">${ICON.edit}Rename</button>
     <button data-act="habit-timed" data-id="${id}">${ICON.clock}${state.habits[i].timed ? "Doesn't take time" : 'Takes time (log minutes)'}</button>
+    <div class="hm-days" title="Which days this habit is for">${WD.map((w, k) => `<button class="keep${!state.habits[i].days?.length || state.habits[i].days.includes(k) ? ' on' : ''}" data-act="habit-wday" data-id="${id}" data-k="${k}">${w.slice(0, 2)}</button>`).join('')}</div>
     ${i > 0 ? `<button data-act="move-habit" data-id="${id}" data-step="-1">${ICON.up}Move up</button>` : ''}
     ${i < state.habits.length - 1 ? `<button data-act="move-habit" data-id="${id}" data-step="1">${ICON.down}Move down</button>` : ''}
     <button class="danger" data-act="delete-habit" data-id="${id}">${ICON.del}Delete</button>`;
@@ -1463,7 +1436,7 @@ document.addEventListener('pointercancel', endPress);
 let suppressClick = false;
 document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
-  if (e.target.closest('.habit-menu [data-act]')) setTimeout(closeHabitMenu);
+  if (e.target.closest('.habit-menu [data-act]:not(.keep)')) setTimeout(closeHabitMenu);
 }, true);
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"]')) e.preventDefault(); });
 
@@ -1487,7 +1460,7 @@ document.addEventListener('change', e => {
 // Review answers save as you type (no re-render, so the cursor stays put).
 document.addEventListener('input', e => {
   if (e.target.dataset.hwhy) {
-    const log = (state.habitLog[ui.reviewDay] ??= { done: [], total: state.habits.length });
+    const log = (state.habitLog[ui.reviewDay] ??= { done: [], total: habitsOn(ui.reviewDay).length });
     (log.why ??= {})[e.target.dataset.hwhy] = e.target.value; save(); return renderHints();
   }
   if (e.target.dataset.why) { evLog(ui.reviewDay, e.target.dataset.why).why = e.target.value; save(); return renderHints(); }

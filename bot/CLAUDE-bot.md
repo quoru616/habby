@@ -9,6 +9,7 @@
 | «нагадай постірати речі о 19:00», «завтра о 9 подзвонити репетитору» | `bun habby.js add "Do the laundry" --remind 19:00` (+ `--date YYYY-MM-DD`) |
 | «просто нагадай о 14:30 випити протеїн» (без задачі в списку) | `bun habby.js remind "Drink a protein shake" --time 14:30` |
 | «через 2 години …» | порахуй час від зараз (Київ) і зроби `add … --remind HH:MM` |
+| «додай звичку читати», «зал тепер вт, чт, сб» | `bun habby.js habit "Read"` / `bun habby.js habit "Gym" --days tue,thu,sat` (`--days every` = щодня) |
 | «що в мене сьогодні / завтра?» | `bun habby.js today` / `bun habby.js today YYYY-MM-DD` |
 | «зробив зал», «відміть англійську» | `bun habby.js done "Gym"` |
 | «не пішов на math, бо захворів», відповідь на «🤔 Не відмічено…» | `bun habby.js why "Math" --text "Was sick"` (кожен пункт окремо; працює і для звичок: «не пив воду, бо забув» → `why "Drink water" --text "Forgot"`; `done` теж відмічає пункти календаря) |
