@@ -421,6 +421,8 @@ h2.eyebrow { font-size: 11.5px; }
 .habit-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
 .habit-menu button:hover { background: var(--soft); }
 .habit-menu button.danger { color: var(--red); }
+.habit-timed { display: inline-flex; vertical-align: -2px; margin-left: 8px; opacity: .55; }
+.habit-timed svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .habit-menu svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .pill { border-radius: 999px; padding: 6px 14px; font-size: 14px; }

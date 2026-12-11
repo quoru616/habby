@@ -16,6 +16,7 @@ const ICON = {
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path pathLength="1" d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
   nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -443,7 +444,7 @@ function renderHabits() {
         ${state.habits.map(h => `<div class="row">
           <button class="habit ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
             <span class="habit-fill"></span>
-            <span class="grow">${esc(h.title)}</span>
+            <span class="grow">${esc(h.title)}${h.timed ? `<span class="habit-timed" title="Takes time: log minutes in Review">${ICON.clock}</span>` : ''}</span>
             <span class="habit-check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
           </button>
           ${ui.habitEdit ? `
@@ -796,7 +797,8 @@ function logItems(date) {
   const tasks = (state.days[date]?.tasks ?? []).filter(t => t.done)
     .map(t => ({ kind: 'task', id: t.id, title: t.title, spent: t.spent || 0, at: t.at || '', color: 'var(--accent)' }));
   const times = state.habitLog[date]?.time ?? {};
-  const habits = state.habits.filter(h => habitDone(date, h.id))
+  // only habits marked "takes time" ask for minutes (plus any that already have time logged)
+  const habits = state.habits.filter(h => habitDone(date, h.id) && (h.timed || times[h.id]?.spent))
     .map(h => ({ kind: 'habit', id: h.id, title: h.title, spent: times[h.id]?.spent || 0, at: times[h.id]?.at || '', color: h.color }));
   return [...tasks, ...habits];
 }
@@ -853,7 +855,7 @@ function timeLogCard(d) {
         <span class="grow log-title">${esc(i.title)}${i.kind === 'habit' ? ' <span class="muted small">habit</span>' : ''}</span>
         <input class="log-input hand" data-act="log-set" data-kind="${i.kind}" data-id="${i.id}" value="${i.spent ? fmtMin(i.spent) : ''}" placeholder="min" autocomplete="off" title="Type the time: 40, 1:20 or 1h 20m">
       </div>`).join('') + dayStrip(items)
-    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits show up here, and you type how long each one took.</div>'}
+    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits that take time show up here, and you type how long each one took.</div>'}
   </section>`;
 }
 
@@ -1229,6 +1231,11 @@ const actions = {
     const v = ask('Rename habit', h.title);
     if (v) { h.title = v; commit(); }
   },
+  'habit-timed'(el) {
+    const h = state.habits.find(h => h.id === el.dataset.id);
+    if (h.timed) delete h.timed; else h.timed = true;
+    commit();
+  },
   'move-habit'(el) {
     const i = state.habits.findIndex(h => h.id === el.dataset.id), j = i + +el.dataset.step;
     if (j < 0 || j >= state.habits.length) return;
@@ -1391,6 +1398,7 @@ function openHabitMenu(el) {
   const m = document.createElement('div');
   m.className = 'habit-menu';
   m.innerHTML = `<button data-act="rename-habit" data-id="${id}">${ICON.edit}Rename</button>
+    <button data-act="habit-timed" data-id="${id}">${ICON.clock}${state.habits[i].timed ? "Doesn't take time" : 'Takes time (log minutes)'}</button>
     ${i > 0 ? `<button data-act="move-habit" data-id="${id}" data-step="-1">${ICON.up}Move up</button>` : ''}
     ${i < state.habits.length - 1 ? `<button data-act="move-habit" data-id="${id}" data-step="1">${ICON.down}Move down</button>` : ''}
     <button class="danger" data-act="delete-habit" data-id="${id}">${ICON.del}Delete</button>`;
