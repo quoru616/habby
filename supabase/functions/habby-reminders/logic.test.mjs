@@ -1,0 +1,71 @@
+import { dashboardMessages, kyivNow, eventsOn } from './logic.js';
+import assert from 'node:assert';
+const data = {
+  days: { '2026-12-10': { tasks: [{ id: 'a', title: 'Постірати речі', done: false, remind: '19:00', subtasks: [] }, { id: 'b', title: 'Study <English>', done: true, subtasks: [] }] } },
+  events: [{ id: 'e', date: '2026-12-10', time: '15:00', title: 'Стоматолог' }, { id: 'f', date: '2000-12-10', title: 'ДН мами', yearly: true }],
+  habits: [{ id: 'h1', title: 'Read' }, { id: 'h2', title: 'Gym' }], habitLog: { '2026-12-10': { done: ['h2'], total: 2 } }, reviews: {}, goals: [],
+};
+const m = dashboardMessages(data, '2026-12-10', '08:00');
+assert.equal(m.length, 1); assert.match(m[0], /Постірати речі <i>\(19:00\)<\/i>/); assert.match(m[0], /ДН мами/); assert.ok(!m[0].includes('Study'));
+assert.deepEqual(dashboardMessages(data, '2026-12-10', '14:00'), ['📅 За годину: <b>Стоматолог</b> о 15:00']);
+// one evening message at 21:30: unticked habits + routine + review nudge
+const ev = dashboardMessages(data, '2026-12-10', '21:30'); assert.equal(ev.length, 1);
+assert.match(ev[0], /<b>Read<\/b>/); assert.ok(!ev[0].includes('Gym')); assert.match(ev[0], /зроблено 1 з 2/); assert.ok(ev[0].includes('Стоматолог') && !ev[0].includes('ДН'));
+assert.equal(dashboardMessages(data, '2026-12-10', '21:00').length, 0); assert.equal(dashboardMessages(data, '2026-12-10', '22:00').length, 0);
+data.reviews['2026-12-10'] = { rating: 4 }; { const x = dashboardMessages(data, '2026-12-10', '21:30'); assert.equal(x.length, 1); assert.ok(!x[0].includes('Review')); }
+data.eventLog = { '2026-12-10': { e: { done: true } } }; data.habitLog['2026-12-10'].done.push('h1'); assert.equal(dashboardMessages(data, '2026-12-10', '21:30').length, 0);
+// morning mentions the inbox with the right word form
+for (const [n, w] of [[1, 'запис'], [3, 'записи'], [5, 'записів'], [12, 'записів'], [21, 'запис'], [22, 'записи']])
+  assert.ok(dashboardMessages({ inbox: Array(n).fill({}) }, '2026-12-10', '08:00')[0].includes(`В Inbox ${n} ${w}.`), n);
+assert.ok(!dashboardMessages({}, '2026-12-10', '08:00')[0].includes('Inbox'));
+assert.equal(dashboardMessages(data, '2026-12-10', '13:37').length, 0);
+assert.equal(dashboardMessages({}, '2026-12-10', '08:00').length, 1);
+assert.deepEqual(kyivNow(new Date('2026-12-10T06:00:00Z')), { date: '2026-12-10', time: '08:00' });
+assert.deepEqual(kyivNow(new Date('2026-07-10T05:00:00Z')), { date: '2026-07-10', time: '08:00' });
+assert.equal(eventsOn(data, '2027-12-10').length, 1);
+console.log('logic ok');
+
+// weekly: classes repeat every 7 days from the first date, not before it
+{
+  const { eventsOn: on, dashboardMessages: dm } = { eventsOn, dashboardMessages };
+  const d = { events: [{ id: 'w', date: '2026-12-07', time: '14:30', title: 'English 1', weekly: true }] };
+  assert.equal(on(d, '2026-12-14').length, 1);
+  assert.equal(on(d, '2027-03-01').length, 1);
+  assert.equal(on(d, '2026-12-15').length, 0);
+  assert.equal(on(d, '2026-11-30').length, 0);
+  assert.ok(dm(d, '2026-12-21', '13:30').some(m => m.includes('English 1')));
+  console.log('weekly ok');
+}
+
+// workdays + rotating online day: Thu 10 Dec, Fri 18 Dec, Mon 21 Dec, Tue 29 Dec, Wed 6 Jan, Thu 14 Jan
+{
+  const d = { events: [{ id: 's', date: '2026-12-07', time: null, title: 'Studying', workdays: true, alt: { title: 'Online studying', from: '2026-12-10' } }] };
+  const t = x => eventsOn(d, x).map(e => e.title).join();
+  const online = [];
+  for (let k = 0; k < 42; k++) { const x = new Date(Date.UTC(2026, 11, 7 + k)).toISOString().slice(0, 10); if (t(x) === 'Online studying') online.push(x); }
+  assert.deepEqual(online, ['2026-12-10', '2026-12-18', '2026-12-21', '2026-12-29', '2027-01-06', '2027-01-14']);
+  assert.equal(t('2026-12-09'), 'Studying');
+  assert.equal(t('2026-12-12'), '');
+  assert.equal(t('2026-12-13'), '');
+  assert.equal(t('2026-12-04'), '');
+  console.log('workdays ok', online.join(' '));
+}
+
+// 22:00 asks about unticked routine items, not about ticked or explained ones
+{
+  const d = { events: [{ id: 'a', date: '2026-12-07', title: 'Math', weekly: true, time: '16:40' }, { id: 'b', date: '2026-12-07', title: 'English 1', weekly: true, time: '14:30' }, { id: 'c', date: '2026-12-07', title: 'Gym', weekly: true }],
+    eventLog: { '2026-12-14': { a: { done: true }, c: { why: 'sick' } } }, reviews: {} };
+  const m = dashboardMessages(d, '2026-12-14', '21:30').find(x => x.includes('не відмічено'));
+  assert.ok(m && m.includes('English 1') && !m.includes('Math') && !m.includes('Gym'));
+  console.log('nudge ok');
+}
+
+// habits for some weekdays only: 2026-12-10 is a Thursday (3), so a Tue/Sat habit is not nagged about
+{
+  const d = { habits: [{ id: 'a', title: 'Read' }, { id: 'g', title: 'Gym', days: [1, 5] }], habitLog: {} };
+  const thu = dashboardMessages(d, '2026-12-10', '21:30');
+  assert.ok(thu[0].includes('Read') && !thu[0].includes('Gym'));
+  const sat = dashboardMessages(d, '2026-12-12', '21:30');
+  assert.ok(sat[0].includes('Gym'));
+  console.log('habit days ok');
+}
