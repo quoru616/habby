@@ -3,7 +3,8 @@
 const Sync = {
   DIRTY: 'dashboard-dirty',     // set when this device has changes the cloud has not seen
   SEEN: 'dashboard-cloud-seen', // updated_at of the cloud copy this device last matched
-  client: null, user: null, timer: null, busy: false,
+  BASE: 'dashboard-cloud-base', // that cloud copy itself, for merging
+  client: null, user: null, timer: null, busy: false, again: false,
 
   async init() {
     const btn = document.getElementById('sync-btn');
@@ -37,42 +38,80 @@ const Sync = {
     localStorage.setItem(this.DIRTY, String(Date.now()));
     if (!this.user) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.push(), 1200);
+    this.timer = setTimeout(() => this.sync(), 1200);
+  },
+  push() { return this.sync(); },
+  pull() { return this.sync(); },
+
+  // The cloud copy this device last matched: the "base" for merging.
+  base() { try { return JSON.parse(localStorage.getItem(this.BASE)); } catch { return null; } },
+  setBase(data, updated_at) {
+    localStorage.setItem(this.SEEN, updated_at);
+    // shortcut: a second full copy in localStorage; if the browser refuses (photos fill it), merging falls back to asking.
+    try { localStorage.setItem(this.BASE, JSON.stringify(data)); } catch { localStorage.removeItem(this.BASE); }
   },
 
-  async push() {
+  // One step for both directions. Changes on this device and in the cloud (another device, the bot)
+  // are merged part by part, so neither side's additions are lost.
+  async sync() {
     if (!this.user) return;
-    const mark = localStorage.getItem(this.DIRTY);
-    const updated_at = new Date().toISOString();
-    this.status('Saving…');
-    const { error } = await this.client.from('dashboards')
-      .upsert({ user_id: this.user.id, data: Store.load(), updated_at });
-    if (error) return this.status('Not synced: ' + error.message, true);
-    localStorage.setItem(this.SEEN, updated_at);
+    if (this.busy) { this.again = true; return; }
+    this.busy = true;
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        const { data: row, error } = await this.client.from('dashboards')
+          .select('data, updated_at').eq('user_id', this.user.id).maybeSingle();
+        if (error) return this.status('Not synced: ' + error.message, true);
+        const mark = localStorage.getItem(this.DIRTY), local = Store.load();
+        const updated_at = new Date().toISOString();
+        if (!row) { // first device: upload what is here
+          this.status('Saving…');
+          const { error: e } = await this.client.from('dashboards').insert({ user_id: this.user.id, data: local, updated_at });
+          if (e?.code === '23505') continue; // another device was first: merge with it
+          if (e) return this.status('Not synced: ' + e.message, true);
+          this.done(local, updated_at, mark);
+          return this.status('Synced');
+        }
+        const cloudChanged = row.updated_at !== localStorage.getItem(this.SEEN) &&
+          Date.parse(row.updated_at) !== Date.parse(localStorage.getItem(this.SEEN) || '');
+        if (!mark) {
+          if (localStorage.getItem(this.DIRTY)) continue; // edited while we were reading
+          if (cloudChanged) applyRemote(row.data);
+          if (cloudChanged || !localStorage.getItem(this.BASE)) this.setBase(row.data, row.updated_at);
+          return this.status('Synced');
+        }
+        let next = local;
+        if (cloudChanged) {
+          const base = this.base();
+          if (base) next = Store.merge(base, local, row.data);
+          else if (confirm('This device and the cloud both have changes.\n\nOK: use the cloud version\nCancel: keep this device\'s version')) {
+            applyRemote(row.data); this.setBase(row.data, row.updated_at); localStorage.removeItem(this.DIRTY);
+            return this.status('Synced');
+          }
+        }
+        this.status('Saving…');
+        // Only replaces the cloud copy we just read; if someone saved in between, read again and merge.
+        const { data: saved, error: e } = await this.client.from('dashboards').update({ data: next, updated_at })
+          .eq('user_id', this.user.id).eq('updated_at', row.updated_at).select('updated_at');
+        if (e) return this.status('Not synced: ' + e.message, true);
+        if (!saved?.length) continue;
+        // Show the merged result; an edit made during the save is merged in on top and goes up next time.
+        if (next !== local) applyRemote(localStorage.getItem(this.DIRTY) === mark ? next : Store.merge(local, Store.load(), next));
+        this.done(next, saved[0].updated_at, mark);
+        return this.status('Synced');
+      }
+      this.status('Not synced yet: busy, will retry', true);
+    } finally {
+      this.busy = false;
+      if (this.again) { this.again = false; this.sync(); }
+    }
+  },
+
+  done(data, updated_at, mark) {
+    this.setBase(data, updated_at);
     // A change made while saving keeps its flag and goes up next time.
     if (localStorage.getItem(this.DIRTY) === mark) localStorage.removeItem(this.DIRTY);
     else this.queue();
-    this.status('Synced');
-  },
-
-  async pull() {
-    if (!this.user || this.busy) return;
-    this.busy = true;
-    try {
-      const { data: row, error } = await this.client.from('dashboards')
-        .select('data, updated_at').eq('user_id', this.user.id).maybeSingle();
-      if (error) return this.status('Not synced: ' + error.message, true);
-      const dirty = !!localStorage.getItem(this.DIRTY);
-      if (!row) return this.push(); // first device: upload what is here
-      const seen = Date.parse(localStorage.getItem(this.SEEN) || '');
-      const cloudChanged = Date.parse(row.updated_at) !== seen;
-      if (!cloudChanged) return dirty ? this.push() : this.status('Synced');
-      if (dirty && !confirm('This device and the cloud both have changes.\n\nOK: use the cloud version\nCancel: keep this device\'s version')) return this.push();
-      applyRemote(row.data);
-      localStorage.setItem(this.SEEN, row.updated_at);
-      localStorage.removeItem(this.DIRTY);
-      this.status('Synced');
-    } finally { this.busy = false; }
   },
 
   // ---------- sign-in dialog ----------

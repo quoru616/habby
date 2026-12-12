@@ -67,9 +67,41 @@ const ui = {
 };
 
 function save() { Store.save(state); }
+// ---------- a small message at the bottom: Undo after a delete, a new version of the app ----------
+function toast(html, ms = 6000) {
+  document.querySelector('.toast:not(.update)')?.remove();
+  const t = Object.assign(document.createElement('div'), { className: 'toast', innerHTML: html });
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  if (ms) setTimeout(() => t.remove(), ms);
+  return t;
+}
+let lastDelete = null; // { before, after } JSON of the data around the last delete
+// The site changed since this page loaded: offer a reload (no more Ctrl+Shift+R).
+let shellTag = null;
+async function checkVersion() {
+  if (location.protocol === 'file:') return;
+  try {
+    const tags = await Promise.all(['index.html', 'app.js', 'style.css'].map(f =>
+      fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag') || r.headers.get('last-modified'))));
+    const tag = tags.join('|');
+    if (shellTag && tag !== shellTag && !document.querySelector('.toast.update'))
+      toast(`A new version of Habby is ready <button class="toast-btn" data-act="reload">Reload</button>`, 0).classList.add('update');
+    shellTag ??= tag;
+  } catch {}
+}
 function commit() { save(); render(); }
 // Data that arrived from the cloud (sync.js): show it without sending it back up.
-function applyRemote(data) { state = { ...Store.empty(), ...data }; Store.save(state, true); render(); }
+function applyRemote(data) {
+  state = { ...Store.empty(), ...data }; Store.save(state, true);
+  // Keep the cursor where it was if the user is typing (Review answers, "why not", notes…).
+  const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') ? a : null;
+  const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+  const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
+  render();
+  const back = sel && document.querySelector(sel);
+  if (back) { back.value = typed; back.focus(); try { back.setSelectionRange(...caret); } catch {} }
+}
 
 const dayTasks = date => (state.days[date] ??= { tasks: [] }).tasks;
 const findTask = (date, id) => dayTasks(date).find(t => t.id === id);
@@ -1154,9 +1186,17 @@ const actions = {
     const v = ask('Rename subtask', s.title);
     if (v) { s.title = v; commit(); }
   },
+  undo() {
+    if (!lastDelete) return;
+    // Bring back what the delete removed, keeping anything else that changed since (sync, other edits).
+    state = { ...Store.empty(), ...Store.merge(JSON.parse(lastDelete.after), JSON.parse(lastDelete.before), state) };
+    lastDelete = null;
+    document.querySelector('.toast:not(.update)')?.remove();
+    commit();
+  },
+  reload() { location.reload(); },
   'delete-task'(el) {
     const t = findTask(ui.day, el.dataset.id);
-    if (t.subtasks.length && !confirm(`Delete "${t.title}" and its subtasks?`)) return;
     state.days[ui.day].tasks = dayTasks(ui.day).filter(x => x.id !== t.id);
     commit();
   },
@@ -1217,7 +1257,6 @@ const actions = {
   },
   'delete-habit'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
-    if (!confirm(`Delete habit "${h.title}"? Past days keep their streak.`)) return;
     state.habits = state.habits.filter(x => x.id !== h.id);
     commit();
   },
@@ -1286,7 +1325,6 @@ const actions = {
   },
   'delete-event'(el) {
     const e = state.events.find(e => e.id === el.dataset.id);
-    if (repeats(e) && !confirm(`Delete "${e.title}" (${repeats(e)})?`)) return;
     state.events = state.events.filter(x => x.id !== e.id);
     commit();
   },
@@ -1298,7 +1336,6 @@ const actions = {
     if (v) { n.text = v; commit(); }
   },
   'delete-note'(el) {
-    if (!confirm('Delete this note?')) return;
     state.notes = state.notes.filter(n => n.id !== el.dataset.id);
     commit();
   },
@@ -1333,7 +1370,6 @@ const actions = {
   },
   'delete-goal'(el) {
     const g = state.goals.find(g => g.id === el.dataset.id);
-    if (!confirm(`Delete goal "${g.title}"?`)) return;
     state.goals = state.goals.filter(x => x.id !== g.id);
     commit();
   },
@@ -1355,7 +1391,12 @@ document.addEventListener('click', e => {
   if (!el || el.tagName === 'INPUT' && el.type === 'date') return;
   const fn = actions[el.dataset.act];
   if (!fn) return;
+  const before = el.dataset.act.startsWith('delete-') ? JSON.stringify(state) : null;
   const result = fn(el);
+  if (before && before !== JSON.stringify(state)) {
+    lastDelete = { before, after: JSON.stringify(state) };
+    toast(`Deleted <button class="toast-btn" data-act="undo">Undo</button>`);
+  }
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
 
@@ -1630,10 +1671,14 @@ function cropImage(file, w, h, q, round = false) {
   });
 }
 document.getElementById('goal-file').addEventListener('change', async e => {
-  const file = e.target.files[0], g = state.goals.find(g => g.id === ui.photoGoal);
+  const file = e.target.files[0], id = ui.photoGoal;
   e.target.value = '';
-  if (!file || !g) return;
-  try { const p = await cropImage(file, 1000, Math.round(1000 / (ui.photoRatio || 2.5)), 0.72); if (p) { g.photo = p; commit(); } }
+  if (!file) return;
+  try {
+    const p = await cropImage(file, 1000, Math.round(1000 / (ui.photoRatio || 2.5)), 0.72);
+    const g = state.goals.find(g => g.id === id); // looked up after the wait: a sync may have replaced state
+    if (p && g) { g.photo = p; commit(); }
+  }
   catch { alert('Could not read this picture. Try a JPG or PNG.'); }
 });
 
@@ -1677,3 +1722,6 @@ document.getElementById('import-file').addEventListener('change', async e => {
 setInterval(renderTop, 60000);
 window.addEventListener('hashchange', route);
 route();
+checkVersion();
+setInterval(checkVersion, 10 * 60e3);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkVersion());

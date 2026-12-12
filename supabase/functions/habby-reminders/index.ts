@@ -93,6 +93,16 @@ async function send(text: string) {
   if (!r.ok) throw new Error(`Telegram ${r.status}: ${await r.text()}`);
 }
 
+// Weekly backup: the whole dashboard as a file in the Telegram chat (Sunday 20:00 Kyiv, or ?mode=backup).
+async function sendBackup(data: unknown, date: string) {
+  const form = new FormData();
+  form.append('chat_id', Deno.env.get('TELEGRAM_CHAT_ID')!);
+  form.append('caption', `Habby backup ${date}. To restore: Profile → Backup → Restore.`);
+  form.append('document', new Blob([JSON.stringify(data)], { type: 'application/json' }), `habby-backup-${date}.json`);
+  const r = await fetch(`https://api.telegram.org/bot${Deno.env.get('TELEGRAM_BOT_TOKEN')}/sendDocument`, { method: 'POST', body: form });
+  if (!r.ok) throw new Error(`Telegram ${r.status}: ${await r.text()}`);
+}
+
 Deno.serve(async req => {
   if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('forbidden', { status: 403 });
   const force = new URL(req.url).searchParams.get('mode') ?? '';
@@ -115,6 +125,9 @@ Deno.serve(async req => {
   // shortcut: one person per project, so the latest dashboard row is "the" dashboard; filter by user if it ever has more.
   const { data: row } = await db.from('dashboards').select('data').order('updated_at', { ascending: false }).limit(1).maybeSingle();
   if (row?.data) for (const text of dashboardMessages(row.data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
+  if (row?.data && (force === 'backup' || (new Date(date + 'T12:00:00Z').getUTCDay() === 0 && time === '20:00'))) {
+    await sendBackup(row.data, date); sent.push('backup');
+  }
 
   return Response.json({ ok: true, kyiv: `${date} ${time}`, sent });
 });

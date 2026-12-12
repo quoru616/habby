@@ -53,13 +53,17 @@ async function api(path, opts = {}) {
   return r.status === 204 ? null : r.json();
 }
 async function load() {
-  const [row] = await api('dashboards?select=user_id,data&order=updated_at.desc&limit=1');
+  const [row] = await api('dashboards?select=user_id,data,updated_at&order=updated_at.desc&limit=1');
   if (!row) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
   row.data = { days: {}, events: [], goals: [], reviews: {}, habits: [], habitLog: {}, ...row.data };
   return row;
 }
 // updated_at changes so the app sees the new version next time it opens.
-const save = row => api(`dashboards?user_id=eq.${row.user_id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
+// Only replaces the copy we read, so a change saved from the app at the same moment is never overwritten.
+async function save(row) {
+  const saved = await api(`dashboards?user_id=eq.${row.user_id}&updated_at=eq.${encodeURIComponent(row.updated_at)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
+  if (!saved?.length) fail('Habby was changed at the same moment from another device. Run the same command again.');
+}
 const addReminder = (row, text, when, taskId = null) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
   body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(date, when).toISOString(), task_date: date, task_id: taskId }) });
 const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
