@@ -22,6 +22,8 @@ const ICON = {
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   arrow: '→',
 };
 // Edit this list freely: one quote per line.
@@ -119,6 +121,25 @@ const evWhy = (date, e) => {
   return why ? `<span class="ev-why hand">${esc(why)}</span>` : '';
 };
 const newTask = title => ({ id: uid(), title, done: false, subtasks: [] });
+
+// Repeating tasks: repeats = [{ id, title, from, every: 'weekly' | 'workdays' | 'monthly' }]. Each due day gets a real task
+// (id `${r.id}-${date}`, so two devices adding it merge into one); days[date].repeated lists the rules already added,
+// so a deleted copy does not come back. Same rule in bot/habby.js and the reminders logic.js.
+function repeatOn(r, date) {
+  if (date < r.from) return false;
+  if (r.every === 'weekly') return dow(date) === dow(r.from);
+  if (r.every === 'workdays') return dow(date) < 5;
+  if (r.every !== 'monthly') return false;
+  const last = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate(); // the 31st → last day of short months
+  return +date.slice(8) === Math.min(+r.from.slice(8), last);
+}
+function fillRepeats(date) {
+  const day = state.days[date] ??= { tasks: [] }, due = (state.repeats ?? []).filter(r => repeatOn(r, date) && !day.repeated?.includes(r.id));
+  due.forEach(r => { (day.repeated ??= []).push(r.id); day.tasks.push({ id: r.id + '-' + date, title: r.title, done: false, subtasks: [], rep: r.id }); });
+  return due.length > 0;
+}
+const ordinal = n => n + ([, 'st', 'nd', 'rd'][n % 100 >> 3 ^ 1 && n % 10] || 'th');
+const everyLabel = r => r.every === 'weekly' ? 'every ' + fmt(r.from, { weekday: 'long' }) : r.every === 'workdays' ? 'every workday' : `every month on the ${ordinal(+r.from.slice(8))}`;
 
 // ---------- habits: a list for every day, or only some weekdays (h.days = [0..6], Mon = 0) ----------
 // habitLog[date] = { done: [habit ids], total: how many habits were planned for that day when you last ticked it }
@@ -280,7 +301,7 @@ function renderTop() {
 
 // ---------- Today ----------
 function tasksCard(d) {
-  const tasks = dayTasks(d);
+  const tasks = dayTasks(d), rule = t => t.rep && state.repeats?.find(r => r.id === t.rep);
   // Offer to copy the last day that had tasks (looks back two weeks).
   let copyFrom = null;
   if (!tasks.length && !state.days[d]?.noCopy) {
@@ -301,6 +322,8 @@ function tasksCard(d) {
           </label>
           ${t.remind ? `<span class="remind-tag" title="Telegram reminder"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>${esc(t.remind)}</span>` : ''}
           ${t.subtasks.length ? `<span class="tag ${sd === t.subtasks.length ? 'c-teal' : 'c-purple'}">${sd}/${t.subtasks.length}</span>` : ''}
+          ${d === todayISO() && !t.done ? `<button class="icon-btn" data-act="focus-start" data-kind="task" data-id="${t.id}" data-date="${d}" title="Focus timer: the minutes are logged by themselves" aria-label="Start focus timer">${ICON.play}</button>` : ''}
+          ${rule(t) ? `<button class="icon-btn rep-btn" data-act="delete-repeat" data-id="${t.rep}" title="Repeats ${everyLabel(rule(t))}. Tap to stop repeating" aria-label="Stop repeating">${ICON.repeat}</button>` : ''}
           <button class="icon-btn" data-act="rename-task" data-id="${t.id}" title="Rename">${ICON.edit}</button>
           <button class="icon-btn danger" data-act="delete-task" data-id="${t.id}" title="Delete">${ICON.del}</button>
         </div>
@@ -322,6 +345,12 @@ function tasksCard(d) {
     ${state.inbox?.length ? `<a class="inbox-hint muted small" href="#inbox">${state.inbox.length} in Inbox · sort ${ICON.next}</a>` : ''}
     <form class="add-task" data-form="add-task">
       <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
+      <select name="every" title="Repeat">
+        <option value="">Once</option>
+        <option value="weekly">Every ${fmt(d, { weekday: 'long' })}</option>
+        <option value="workdays">Every workday</option>
+        <option value="monthly">Monthly, ${ordinal(parse(d).getDate())}</option>
+      </select>
       <button class="btn">Add</button>
     </form>
     <div class="chips">
@@ -330,16 +359,23 @@ function tasksCard(d) {
   </section>`;
 }
 
+// The day in time order: calendar items and tasks that have a time (reminder or logged start), with a "now" line today.
 function scheduleCard(d) {
-  const ev = eventsOn(d);
-  return `<section class="card">
-    ${cardHead('Schedule', `<a class="link" href="#calendar" data-act="cal-pick" data-date="${d}">Open ${ICON.arrow}</a>`)}
-    ${ev.length ? ev.map(e => `<div class="list-row">
+  const rows = eventsOn(d).map(e => ({ time: e.time, html: `<div class="list-row">
         ${evCheck(d, e)}
         <span class="dot ${evColor(e)}"></span>
         <span class="time">${e.time ? esc(e.time) : '—'}</span>
         <span class="grow">${e.yearly ? '🎂 ' : ''}${esc(e.title)}</span>
-      </div>`).join('') : '<div class="empty">Nothing in the calendar for this day.</div>'}
+      </div>` })).concat(dayTasks(d).filter(t => t.remind || t.at).map(t => ({ time: t.remind || t.at, html: `<div class="list-row">
+        <span class="dot c-purple"></span>
+        <span class="time">${esc(t.remind || t.at)}</span>
+        <span class="grow${t.done ? ' muted strike' : ''}">${esc(t.title)}</span>
+      </div>` }))).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  const now = new Date().toTimeString().slice(0, 5), at = rows.findIndex(r => !r.time || r.time > now);
+  if (d === todayISO() && rows.some(r => r.time)) rows.splice(at < 0 ? rows.length : at, 0, { html: `<div class="now-line"><span>${now}</span></div>` });
+  return `<section class="card">
+    ${cardHead('Schedule', `<a class="link" href="#calendar" data-act="cal-pick" data-date="${d}">Open ${ICON.arrow}</a>`)}
+    ${rows.length ? rows.map(r => r.html).join('') : '<div class="empty">Nothing in the calendar for this day.</div>'}
     ${comingUp(d)}
   </section>`;
 }
@@ -1039,6 +1075,15 @@ function dayCheckCard(d) {
   </section>`;
 }
 
+// Claude's Sunday review of the week (weeks[Monday].claude, written by the bot), shown on every day of that week.
+function weekNote(d) {
+  const mon = addDays(d, -((parse(d).getDay() + 6) % 7)), text = state.weeks?.[mon]?.claude?.trim();
+  return text ? `<section class="card note">
+    ${cardHead('The week from Claude', `<span class="muted small">${short(mon)} – ${short(addDays(mon, 6))}</span>`)}
+    <div class="hand week-note">${esc(text).replace(/\n/g, '<br>')}</div>
+  </section>` : '';
+}
+
 function renderReview() {
   const d = ui.reviewDay;
   const r = review(d);
@@ -1094,11 +1139,30 @@ function renderReview() {
         ${cardHead('Notes from Claude')}
         <textarea class="lined hand" data-field="claude" placeholder="Claude will leave notes here from chat…">${esc(r.claude)}</textarea>
       </section>
+      ${weekNote(d)}
     </div>
   </div>
   <h2 class="section-title page-section" id="sec-habits">Habits</h2>
   ${renderHabits()}`;
 }
+
+// ---------- focus timer: on a task (today) or a habit that takes time; Stop adds the minutes to it ----------
+// Kept per device in localStorage, so a reload or closed tab does not lose the running timer.
+const FOCUS = 'habby-focus';
+const focusNow = () => JSON.parse(localStorage.getItem(FOCUS) || 'null');
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function renderFocus() {
+  const f = focusNow();
+  document.body.classList.toggle('focusing', !!f);
+  let bar = document.querySelector('.focus-bar');
+  if (!f) return bar?.remove();
+  if (!bar) document.body.append(bar = Object.assign(document.createElement('div'), { className: 'focus-bar' }));
+  bar.innerHTML = `<span class="focus-dot"></span><span class="focus-title">${esc(f.title)}</span>
+    <b class="focus-time">${clock(Date.now() - f.start)}</b>
+    <button class="toast-btn" data-act="focus-stop">Stop</button><button class="toast-btn" data-act="focus-cancel" title="Discard" aria-label="Discard timer">✕</button>`;
+}
+setInterval(() => { const f = focusNow(), el = document.querySelector('.focus-time'); if (f && el) el.textContent = clock(Date.now() - f.start); }, 1000);
+addEventListener('storage', e => { if (e.key === FOCUS) renderFocus(); }); // another tab started or stopped it
 
 // ---------- render ----------
 const PAGES = { today: renderToday, inbox: renderInbox, plan: renderPlan, review: renderReview };
@@ -1106,6 +1170,8 @@ const PAGES = { today: renderToday, inbox: renderInbox, plan: renderPlan, review
 const MOVED = { notes: 'inbox', calendar: 'plan', goals: 'plan', habits: 'review' };
 
 function render() {
+  const t = todayISO();
+  if ([t, addDays(t, 1), ui.day].filter(d => d >= t).map(fillRepeats).includes(true)) save();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   renderTop();
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
@@ -1114,6 +1180,7 @@ function render() {
   // the habit graph is wider than a phone: start at the newest weeks, not the oldest
   document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   runAnims();
+  renderFocus();
   ui.just = null;
 }
 
@@ -1241,6 +1308,32 @@ const actions = {
     commit();
   },
   reload() { location.reload(); },
+  'focus-start'(el) {
+    const { kind, id, date } = el.dataset;
+    const title = kind === 'task' ? findTask(date, id)?.title : state.habits.find(h => h.id === id)?.title;
+    if (!title) return;
+    localStorage.setItem(FOCUS, JSON.stringify({ kind, id, date, title, start: Date.now() }));
+    renderFocus();
+  },
+  'focus-cancel'() { localStorage.removeItem(FOCUS); renderFocus(); },
+  'focus-stop'() {
+    const f = focusNow(), min = Math.round((Date.now() - (f?.start ?? Date.now())) / 60000);
+    localStorage.removeItem(FOCUS);
+    if (!f) return renderFocus();
+    if (min < 1) { toast('Less than a minute, nothing logged', 2500); return renderFocus(); }
+    const at = new Date(f.start).toTimeString().slice(0, 5);
+    const item = f.kind === 'task' ? findTask(f.date, f.id)
+      : f.date && state.habits.some(h => h.id === f.id) && (((state.habitLog[f.date] ??= { done: [], total: habitsOn(f.date).length }).time ??= {})[f.id] ??= {});
+    if (!item) { toast('That item is gone, nothing logged', 2500); return renderFocus(); }
+    item.spent = (item.spent || 0) + min;
+    item.at ??= at;
+    toast(`Logged ${fmtMin(min)} on ${esc(f.title)}`, 3500);
+    commit();
+  },
+  'delete-repeat'(el) { // stops future copies; the tasks already made stay
+    state.repeats = state.repeats.filter(r => r.id !== el.dataset.id);
+    commit();
+  },
   'delete-task'(el) {
     const t = findTask(ui.day, el.dataset.id);
     state.days[ui.day].tasks = dayTasks(ui.day).filter(x => x.id !== t.id);
@@ -1441,7 +1534,7 @@ document.addEventListener('click', e => {
   const result = fn(el);
   if (before && before !== JSON.stringify(state)) {
     lastDelete = { before, after: JSON.stringify(state) };
-    toast(`Deleted <button class="toast-btn" data-act="undo">Undo</button>`);
+    toast(`${el.dataset.act === 'delete-repeat' ? 'Stopped repeating' : 'Deleted'} <button class="toast-btn" data-act="undo">Undo</button>`);
   }
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
@@ -1457,6 +1550,7 @@ function openHabitMenu(el) {
   const m = document.createElement('div');
   m.className = 'habit-menu';
   m.innerHTML = `<button data-act="rename-habit" data-id="${id}">${ICON.edit}Rename</button>
+    ${state.habits[i].timed ? `<button data-act="focus-start" data-kind="habit" data-id="${id}" data-date="${todayISO()}">${ICON.play}Start focus timer</button>` : ''}
     <button data-act="habit-timed" data-id="${id}">${ICON.clock}${state.habits[i].timed ? "Doesn't take time" : 'Takes time (log minutes)'}</button>
     <div class="hm-days" title="Which days this habit is for">${WD.map((w, k) => `<button class="keep${!state.habits[i].days?.length || state.habits[i].days.includes(k) ? ' on' : ''}" data-act="habit-wday" data-id="${id}" data-k="${k}">${w.slice(0, 2)}</button>`).join('')}</div>
     ${i > 0 ? `<button data-act="move-habit" data-id="${id}" data-step="-1">${ICON.up}Move up</button>` : ''}
@@ -1605,7 +1699,13 @@ document.addEventListener('keydown', e => {
 
 // ---------- forms ----------
 const forms = {
-  'add-task'(f) { const v = f.title.value.trim(); if (v) dayTasks(ui.day).push(newTask(v)); },
+  'add-task'(f) {
+    const v = f.title.value.trim();
+    if (!v) return;
+    if (!f.every.value) return void dayTasks(ui.day).push(newTask(v));
+    (state.repeats ??= []).push({ id: uid(), title: v, from: ui.day, every: f.every.value });
+    fillRepeats(ui.day);
+  },
   'add-sub'(f) {
     const v = f.title.value.trim();
     if (!v) return;

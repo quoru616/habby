@@ -28,10 +28,26 @@ export function eventsOn(data, date) {
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 
+// Repeating tasks (same rule as the app and the bot). The app adds them to the day when it opens;
+// until then the morning plan counts them in here.
+function repeatOn(r, date) {
+  if (date < r.from) return false;
+  if (r.every === 'weekly') return dow(date) === dow(r.from);
+  if (r.every === 'workdays') return dow(date) < 5;
+  if (r.every !== 'monthly') return false;
+  const last = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate();
+  return +date.slice(8) === Math.min(+r.from.slice(8), last);
+}
+export function tasksOn(data, date) {
+  const day = data.days?.[date];
+  return (day?.tasks ?? []).concat((data.repeats ?? []).filter(r => repeatOn(r, date) && !day?.repeated?.includes(r.id))
+    .map(r => ({ id: r.id + '-' + date, title: r.title, done: false })));
+}
+
 // force: 'morning' | 'evening' sends that message now (for testing).
 export function dashboardMessages(data, date, time, force = '') {
   const out = [];
-  const tasks = data.days?.[date]?.tasks ?? [];
+  const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
   const habits = (data.habits ?? []).filter(h => !h.days?.length || h.days.includes(dow(date)));
   const doneHabits = data.habitLog?.[date]?.done ?? [];

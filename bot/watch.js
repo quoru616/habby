@@ -16,6 +16,12 @@ const prompt = date => `Автоматичний запуск із Habby: вла
 потім збережи поради командою bun habby.js advise --date ${date} --notify --text "..." (поради англійською, кожна з "• ").
 Флаг --notify сам надішле їх у Telegram, тож більше нічого не надсилай і нічого іншого в Habby не змінюй.`;
 
+// Sunday evening: the week's review (habby.js pending prints "week:<sunday>").
+const weekPrompt = date => `Автоматичний запуск із Habby: неділя, час для тижневого розбору (тиждень, що містить ${date}).
+Зроби його за розділом "Розбери тиждень" у CLAUDE.md: спершу bun habby.js week ${date},
+потім збережи розбір командою bun habby.js advise --week --date ${date} --notify --text "..." (англійською, кожен пункт з "• ").
+Флаг --notify сам надішле його в Telegram, тож більше нічого не надсилай і нічого іншого в Habby не змінюй.`;
+
 async function run(cmd, opts = {}) {
   const p = Bun.spawn(cmd, { cwd: import.meta.dir, stdout: 'pipe', stderr: 'pipe', ...opts });
   const timer = setTimeout(() => p.kill(), TIME_LIMIT);
@@ -27,12 +33,13 @@ async function run(cmd, opts = {}) {
 async function tick() {
   const r = await run(['bun', 'habby.js', 'pending']);
   if (r.code) return console.log(stamp(), 'habby.js pending failed:', (r.err || r.out).trim());
-  for (const date of r.out.split(/\s+/).filter(Boolean)) {
-    if (Date.now() - (tried.get(date) ?? 0) < RETRY_AFTER) continue;
-    tried.set(date, Date.now());
-    console.log(stamp(), `Analysing ${date}…`);
+  for (const item of r.out.split(/\s+/).filter(Boolean)) {
+    if (Date.now() - (tried.get(item) ?? 0) < RETRY_AFTER) continue;
+    tried.set(item, Date.now());
+    const week = item.startsWith('week:'), date = item.replace('week:', '');
+    console.log(stamp(), week ? `Reviewing the week of ${date}…` : `Analysing ${date}…`);
     // the prompt goes in through stdin, so no quoting problems on Windows
-    const c = await run([...claudeCmd, '-p', '--allowedTools', 'Bash(bun habby.js:*)'], { stdin: new Blob([prompt(date)]) });
+    const c = await run([...claudeCmd, '-p', '--allowedTools', 'Bash(bun habby.js:*)'], { stdin: new Blob([week ? weekPrompt(date) : prompt(date)]) });
     console.log(stamp(), c.code ? `Claude failed (${c.code}): ${(c.err || c.out).trim().slice(0, 300)}` : `Done: ${c.out.trim().slice(0, 300)}`);
   }
 }

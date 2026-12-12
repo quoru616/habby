@@ -4,7 +4,10 @@
 //   bun habby.js day [YYYY-MM-DD]                              everything about a day + the 7 days before, to give advice
 //   bun habby.js advise --text "advice" [--date] [--notify]    save advice into that day's Review ("Notes from Claude"); --notify also sends it to Telegram
 //   bun habby.js pending                                       days ticked "ready" in Review that have no advice yet (used by watch.js)
-//   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM]
+//   bun habby.js week [YYYY-MM-DD]                             the whole week (Mon–Sun) around that day, for the Sunday review
+//   bun habby.js advise --week --text "..." [--date] [--notify] save it as that week's review (shows in Habby → Review)
+//   bun habby.js add "Title" [--date YYYY-MM-DD] [--remind HH:MM] [--every weekly|workdays|monthly]
+//   bun habby.js repeats                                       list repeating tasks;  bun habby.js stop "Title"  stops one
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
 //   bun habby.js habit "Title" [--days mon,wed,fri | --days every]   add a habit or change its weekdays
@@ -69,6 +72,24 @@ async function save(row) {
 const addReminder = (row, text, when, taskId = null) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
   body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(date, when).toISOString(), task_date: date, task_id: taskId }) });
 const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
+// Repeating tasks (same rule as the app): each due day gets a real task once; days[d].repeated = rules already added there.
+function repeatOn(r, d) {
+  if (d < r.from) return false;
+  if (r.every === 'weekly') return dow(d) === dow(r.from);
+  if (r.every === 'workdays') return dow(d) < 5;
+  if (r.every !== 'monthly') return false;
+  const last = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate();
+  return +d.slice(8) === Math.min(+r.from.slice(8), last);
+}
+function fillRepeats(data, d) {
+  const day = data.days[d] ??= { tasks: [] };
+  for (const r of data.repeats ?? []) if (repeatOn(r, d) && !day.repeated?.includes(r.id)) {
+    (day.repeated ??= []).push(r.id);
+    day.tasks.push({ id: r.id + '-' + d, title: r.title, done: false, subtasks: [], rep: r.id });
+  }
+}
+const EVERY = { weekly: 'every week', workdays: 'every workday', monthly: 'every month' };
+const monday = d => new Date(Date.parse(d) - dow(d) * 864e5).toISOString().slice(0, 10);
 // A habit can be for some weekdays only: h.days = [0..6], Mon = 0 (same rule as the app).
 const habitsOn = (data, d) => data.habits.filter(h => !h.days?.length || h.days.includes(dow(d)));
 function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: habitsOn(data, d).length }; }
@@ -115,6 +136,8 @@ function markDone(data, d, f) {
 }
 
 const row = await load(), data = row.data, title = pos.join(' ').trim();
+if (date >= kyiv().date) fillRepeats(data, date); // repeating tasks due that day show (and are saved with the next change)
+if (cmd === 'today' && pos[0] >= kyiv().date) fillRepeats(data, pos[0]);
 switch (cmd) {
   case 'today': {
     const d = pos[0] || date, tasks = tasksOf(data, d), log = habitLog(data, d);
@@ -150,29 +173,77 @@ switch (cmd) {
     }
     break;
   }
+  case 'week': {
+    const mon = monday(pos[0] || date);
+    console.log(`Habby week ${mon} – ${new Date(Date.parse(mon) + 6 * 864e5).toISOString().slice(0, 10)}. Per day: tasks / habits / routine done, rating, time logged.`);
+    for (let k = 0; k < 7; k++) {
+      const p = new Date(Date.parse(mon) + k * 864e5).toISOString().slice(0, 10), r = data.reviews[p] ?? {};
+      const pt = data.days[p]?.tasks ?? [], pl = data.habitLog[p], pe = eventsOn(data, p).filter(e => !e.yearly), plog = data.eventLog?.[p] ?? {};
+      const min = pt.reduce((a, t) => a + (t.spent || 0), 0) + Object.values(pl?.time ?? {}).reduce((a, t) => a + (t.spent || 0), 0);
+      console.log(`${p} ${new Date(p + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short' })}: ${pt.filter(t => t.done).length}/${pt.length} · ${pl?.done.length ?? 0}/${pl?.total ?? habitsOn(data, p).length} · ${pe.filter(e => plog[e.id]?.done).length}/${pe.length} · ${r.rating ?? '—'}/5 · ${min} min`);
+      const left = pt.filter(t => !t.done).map(t => t.title);
+      if (left.length) console.log('    not done: ' + left.join('; '));
+      const whys = pe.filter(e => !plog[e.id]?.done && plog[e.id]?.why).map(e => `${e.title}: ${plog[e.id].why}`)
+        .concat(habitsOn(data, p).filter(h => !pl?.done.includes(h.id) && pl?.why?.[h.id]).map(h => `${h.title}: ${pl.why[h.id]}`));
+      if (whys.length) console.log('    why not: ' + whys.join('; '));
+      for (const [key, q] of [['good', 'went well'], ['wrong', 'went wrong'], ['change', 'would change']]) if (r[key]?.trim()) console.log(`    ${q}: ${r[key].trim()}`);
+    }
+    if (data.weeks?.[mon]?.claude) console.log(`Week review already written: ${data.weeks[mon].claude}`);
+    const goals = data.goals.filter(g => !g.done);
+    if (goals.length) console.log('Goals: ' + goals.map(g => g.title + (g.deadline ? ' (by ' + g.deadline + ')' : '')).join('; '));
+    break;
+  }
   case 'advise': {
-    if (typeof flags.text !== 'string' || !flags.text.trim()) fail('Usage: advise --text "advice" [--date YYYY-MM-DD]');
+    if (typeof flags.text !== 'string' || !flags.text.trim()) fail('Usage: advise --text "advice" [--date YYYY-MM-DD] [--week]');
     const advice = flags.text.replace(/\\n/g, '\n').trim(); // a typed \n becomes a new line
-    (data.reviews[date] ??= {}).claude = advice;
+    const what = flags.week ? `the week of ${monday(date)}` : date;
+    if (flags.week) (data.weeks ??= {})[monday(date)] = { claude: advice };
+    else (data.reviews[date] ??= {}).claude = advice;
     await save(row);
     // the reminders sender (Supabase, every minute) delivers it to Telegram
     if (flags.notify) await api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ user_id: row.user_id, text: `Claude about ${date}:\n${advice}`, remind_at: new Date().toISOString(), task_date: date }) });
-    console.log(`Saved advice to the Review of ${date}${flags.notify ? ' and queued it for Telegram' : ''}.`);
+      body: JSON.stringify({ user_id: row.user_id, text: `Claude about ${what}:\n${advice}`, remind_at: new Date().toISOString(), task_date: date }) });
+    console.log(`Saved advice for ${what}${flags.notify ? ' and queued it for Telegram' : ''}.`);
     break;
   }
   case 'pending': {
     const days = [0, 1, 2].map(i => kyiv(new Date(Date.now() - i * 864e5)).date);
     days.filter(d => data.reviews[d]?.ready && !data.reviews[d]?.claude?.trim()).forEach(d => console.log(d));
+    // Sunday from 19:00: the week's review, if the week has any data and none is written yet
+    const now = kyiv(), mon = monday(now.date);
+    const week = Array.from({ length: 7 }, (_, k) => new Date(Date.parse(mon) + k * 864e5).toISOString().slice(0, 10));
+    if (dow(now.date) === 6 && now.time >= '19:00' && !data.weeks?.[mon]?.claude && week.some(d => data.days[d]?.tasks.length || data.habitLog[d] || data.reviews[d]))
+      console.log('week:' + now.date);
     break;
   }
   case 'add': {
     if (!title) fail('Give a title');
+    if (flags.every) {
+      if (!EVERY[flags.every]) fail('--every takes weekly, workdays or monthly');
+      (data.repeats ??= []).push({ id: uid(), title, from: date, every: flags.every });
+      fillRepeats(data, date);
+      await save(row);
+      console.log(`Repeating task "${title}": ${EVERY[flags.every]}${flags.every === 'weekly' ? ' on ' + new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long' }) : flags.every === 'monthly' ? ' on day ' + +date.slice(8) : ''}, from ${date}.`);
+      break;
+    }
     const t = { id: uid(), title, done: false, subtasks: [], ...(flags.remind ? { remind: flags.remind } : {}) };
     tasksOf(data, date).push(t);
     await save(row);
     if (flags.remind) await addReminder(row, title, flags.remind, t.id);
     console.log(`Added "${title}" on ${date}${flags.remind ? ', reminder at ' + flags.remind + ' Kyiv time' : ''}.`);
+    break;
+  }
+  case 'repeats': {
+    const list = data.repeats ?? [];
+    console.log(list.length ? list.map(r => `• ${r.title}: ${EVERY[r.every]} (from ${r.from})`).join('\n') : 'No repeating tasks.');
+    break;
+  }
+  case 'stop': {
+    const n = norm(title), r = (data.repeats ?? []).find(x => norm(x.title) === n) || (data.repeats ?? []).find(x => norm(x.title).includes(n));
+    if (!r) fail(`No repeating task called "${title}". Run "repeats" to see them.`);
+    data.repeats = data.repeats.filter(x => x !== r);
+    await save(row);
+    console.log(`Stopped repeating "${r.title}" (tasks already made stay).`);
     break;
   }
   case 'remind': {
@@ -260,5 +331,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, advise, pending, add, remind, done, why, habit, note, inbox, time, event');
+    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, time, event');
 }

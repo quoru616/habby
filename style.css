@@ -842,3 +842,29 @@ button, a, input, label { touch-action: manipulation; }
 .inbox-hint { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 10px; text-decoration: none; }
 .inbox-hint:hover { color: var(--accent); }
 .inbox-hint svg { width: 14px; height: 14px; }
+
+/* ---------- Stage 4: repeating tasks, focus timer, timeline ---------- */
+.add-task select { width: auto; flex: none; max-width: 42%; }
+.task-head .rep-btn { color: var(--accent); opacity: .8; } /* always shown: it says the task repeats */
+.strike { text-decoration: line-through; }
+/* "now" in Today's schedule: a thin accent line with the time */
+.now-line { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.now-line::after { content: ''; flex: 1; height: 1px; background: var(--accent); opacity: .6; }
+.focus-bar {
+  position: fixed; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 59;
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 12px;
+  max-width: calc(100vw - 32px); background: var(--text); color: var(--bg); font-size: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18); animation: toast-in .25s ease-out;
+}
+.focus-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.focus-time { font-variant-numeric: tabular-nums; font-size: 16px; }
+.focus-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: focus-pulse 2s ease-in-out infinite; }
+@keyframes focus-pulse { 50% { opacity: .3; } }
+body.focusing .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+@media (max-width: 760px) {
+  .focus-bar { right: 16px; left: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .focus-title { max-width: none; flex: 1; }
+  body.focusing .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .focus-bar, .focus-dot { animation: none; } }
+.week-note { font-size: 19px; line-height: 1.5; }

@@ -69,3 +69,21 @@ console.log('logic ok');
   assert.ok(sat[0].includes('Gym'));
   console.log('habit days ok');
 }
+
+// Repeating tasks: weekly on the same weekday, monthly on the 31st falls on the last day of short months
+{
+  const { tasksOn, dashboardMessages } = await import('./logic.js');
+  const data = { days: { '2026-12-14': { tasks: [], repeated: ['r1'] } }, repeats: [
+    { id: 'r1', title: 'Pay phone', from: '2026-12-07', every: 'weekly' },
+    { id: 'r2', title: 'Rent', from: '2026-01-31', every: 'monthly' },
+    { id: 'r3', title: 'Standup', from: '2026-12-01', every: 'workdays' }] };
+  const t = d => tasksOn(data, d).map(x => x.title).join(',');
+  assert.equal(t('2026-12-21'), 'Pay phone,Standup');
+  assert.equal(t('2026-12-14'), 'Standup'); // already added (or deleted) that day
+  assert.equal(t('2027-02-28'), 'Rent');
+  assert.equal(t('2026-12-06'), '');
+  assert.equal(t('2026-11-30'), 'Rent'); // 30-day month: on the 30th
+  assert.equal(t('2026-01-30'), ''); // before every from
+  assert.ok(dashboardMessages(data, '2026-12-21', '08:00')[0].includes('Pay phone'));
+  console.log('repeats OK');
+}
