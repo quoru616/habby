@@ -320,6 +320,7 @@ function tasksCard(d) {
       </div>`;
     }).join('')}
     ${!tasks.length ? '<div class="empty">No tasks for this day yet.</div>' : ''}
+    ${state.inbox?.length ? `<a class="inbox-hint muted small" href="#inbox">${state.inbox.length} in Inbox · sort ${ICON.next}</a>` : ''}
     <form class="add-task" data-form="add-task">
       <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
       <button class="btn">Add</button>
@@ -808,6 +809,32 @@ function renderGoals() {
 }
 
 // ---------- Notes: advice from yourself, to reread when you forget ----------
+// Inbox: anything dropped here (app or bot) without a day yet. Sort it later: a task for today/tomorrow, a note, or delete.
+function renderInbox() {
+  const items = state.inbox ?? [], tomorrow = addDays(todayISO(), 1);
+  return `<section class="notes inbox">
+    <div class="goal-section-head">
+      <h2 class="section-title">Inbox</h2><span class="muted small">${items.length}</span>
+      <span class="section-sub muted">Drop anything here, from the app or the bot. Sort it when you have a minute.</span>
+    </div>
+    <form class="form-row notes-add" data-form="add-inbox">
+      <input type="text" name="title" placeholder="Anything on your mind…" required autocomplete="off">
+      <button class="btn">Add</button>
+    </form>
+    ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item${just('in' + n.id)}">
+        <span class="inbox-text">${esc(n.text)}</span>
+        <span class="inbox-acts">
+          <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
+          <button class="chip" data-act="inbox-to" data-to="${tomorrow}" data-id="${n.id}">Tomorrow</button>
+          <button class="chip" data-act="inbox-note" data-id="${n.id}">Note</button>
+          <button class="icon-btn" data-act="rename-inbox" data-id="${n.id}" title="Edit">${ICON.edit}</button>
+          <button class="icon-btn danger" data-act="delete-inbox" data-id="${n.id}" title="Delete">${ICON.del}</button>
+        </span>
+      </li>`).join('')}</ol>` : '<div class="empty">Empty. Nothing on your mind, or all sorted.</div>'}
+  </section>
+  ${renderNotes()}`;
+}
+
 function renderNotes() {
   const notes = state.notes ?? [];
   return `<section class="notes">
@@ -1080,7 +1107,7 @@ function renderReview() {
 }
 
 // ---------- render ----------
-const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalendar, goals: renderGoals, notes: renderNotes, review: renderReview };
+const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalendar, goals: renderGoals, inbox: renderInbox, review: renderReview };
 
 function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
@@ -1116,7 +1143,7 @@ function runAnims() {
 }
 
 function route() {
-  const tab = location.hash.slice(1);
+  const tab = location.hash.slice(1) === 'notes' ? 'inbox' : location.hash.slice(1); // Notes now live under Inbox
   ui.tab = PAGES[tab] ? tab : 'today';
   render();
   const page = document.getElementById('page');
@@ -1185,6 +1212,28 @@ const actions = {
     const s = findTask(ui.day, el.dataset.id).subtasks.find(s => s.id === el.dataset.sub);
     const v = ask('Rename subtask', s.title);
     if (v) { s.title = v; commit(); }
+  },
+  'inbox-to'(el) {
+    const n = state.inbox.find(n => n.id === el.dataset.id);
+    dayTasks(el.dataset.to).push(newTask(n.text));
+    state.inbox = state.inbox.filter(x => x !== n);
+    toast(`Added to ${el.dataset.to === todayISO() ? 'today' : 'tomorrow'}`, 2500);
+    commit();
+  },
+  'inbox-note'(el) {
+    const n = state.inbox.find(n => n.id === el.dataset.id);
+    (state.notes ??= []).unshift({ id: uid(), text: n.text, created: todayISO() });
+    state.inbox = state.inbox.filter(x => x !== n);
+    commit();
+  },
+  'rename-inbox'(el) {
+    const n = state.inbox.find(n => n.id === el.dataset.id);
+    const v = ask('Edit', n.text);
+    if (v) { n.text = v; commit(); }
+  },
+  'delete-inbox'(el) {
+    state.inbox = state.inbox.filter(n => n.id !== el.dataset.id);
+    commit();
   },
   undo() {
     if (!lastDelete) return;
@@ -1580,6 +1629,10 @@ const forms = {
   'add-habit'(f) {
     const v = f.title.value.trim();
     if (v) state.habits.push({ id: uid(), title: v, color: HABIT_COLORS[state.habits.length % HABIT_COLORS.length] });
+  },
+  'add-inbox'(f) {
+    const v = f.title.value.trim();
+    if (v) { const n = { id: uid(), text: v, created: todayISO() }; (state.inbox ??= []).unshift(n); ui.just = 'in' + n.id; }
   },
   'add-note'(f) {
     const v = f.title.value.trim();

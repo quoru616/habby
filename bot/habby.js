@@ -8,7 +8,9 @@
 //   bun habby.js remind "Text" --time HH:MM [--date YYYY-MM-DD]
 //   bun habby.js done "Title" [--date YYYY-MM-DD]            task, habit or calendar item, matched by name
 //   bun habby.js habit "Title" [--days mon,wed,fri | --days every]   add a habit or change its weekdays
-//   bun habby.js note "Text"                                  a note to self (Notes tab)
+//   bun habby.js note "Text"                                  a note to self (Notes, under the Inbox tab)
+//   bun habby.js inbox "Text"                                 drop it in the Inbox (no day yet; sorted later in the app)
+//   bun habby.js inbox                                        list what is in the Inbox
 //   bun habby.js why "Event or habit" --text "reason" [--date]  why a calendar item or habit did not happen
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
@@ -219,6 +221,13 @@ switch (cmd) {
     console.log(`Saved to Notes: ${title}`);
     break;
   }
+  case 'inbox': {
+    if (!title) { const items = data.inbox ?? []; console.log(items.length ? items.map(n => '• ' + n.text).join('\n') : 'Inbox is empty.'); break; }
+    (data.inbox ??= []).unshift({ id: uid(), text: title, created: kyiv().date });
+    await save(row);
+    console.log(`In the Inbox: ${title} (${data.inbox.length} there now).`);
+    break;
+  }
   case 'habit': {
     if (!title) fail('Usage: habit "Title" [--days mon,wed,fri | --days every]');
     const names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -251,5 +260,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, advise, pending, add, remind, done, why, habit, note, time, event');
+    fail('Commands: today, day, advise, pending, add, remind, done, why, habit, note, inbox, time, event');
 }

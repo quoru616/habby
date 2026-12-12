@@ -828,3 +828,15 @@ button, a, input, label { touch-action: manipulation; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (max-width: 760px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* ---------- Inbox: things dropped without a day, sorted later ---------- */
+.inbox { margin-bottom: 44px; }
+.inbox-list { list-style: none; margin: 0; padding: 0; }
+.inbox-item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.inbox-item.just { animation: rise .35s ease-out; }
+.inbox-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.inbox-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.inbox-acts .chip { margin: 0; }
+.inbox-hint { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 10px; text-decoration: none; }
+.inbox-hint:hover { color: var(--accent); }
+.inbox-hint svg { width: 14px; height: 14px; }
