@@ -24,6 +24,8 @@ const ICON = {
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   repeat: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   arrow: '→',
 };
 // Edit this list freely: one quote per line.
@@ -289,12 +291,11 @@ function renderTop() {
   const name = state.profile?.name || 'L';
   const today = todayISO();
   const p = dayProgress(today);
-  document.getElementById('top-hello').textContent = hello + ',';
-  document.getElementById('greeting').textContent = name;
+  document.getElementById('top-hello').textContent = '';
+  document.getElementById('greeting').textContent = `${hello}, ${name}`;
   document.getElementById('top-sub').textContent = fmt(today, { weekday: 'long', day: 'numeric', month: 'long' }) +
     (!p.total ? '' : p.done === p.total ? ' · all tasks done' : ` · ${p.total - p.done} of ${p.total} tasks left`);
   ['avatar', 'avatar-top'].forEach(id => paintAvatar(document.getElementById(id), name, state.profile?.photo));
-  document.getElementById('quote').textContent = todayQuote(1); // a different one from the banner on Today
   const sq = document.getElementById('top-squiggle');
   if (!sq.innerHTML) sq.innerHTML = flourish();
 }
@@ -315,17 +316,15 @@ function tasksCard(d) {
     ${tasks.map(t => {
       const sd = t.subtasks.filter(s => s.done).length;
       return `<div class="task">
-        <div class="row task-head">
+        <div class="row task-head" data-task="${t.id}">
           <label class="check grow ${t.done ? 'done' : ''}${just('t' + t.id)}">
             <input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''}>
             <span class="task-title">${esc(t.title)}</span>
           </label>
+          ${rule(t) ? `<span class="rep-mark" title="Repeats ${everyLabel(rule(t))}">${ICON.repeat}</span>` : ''}
           ${t.remind ? `<span class="remind-tag" title="Telegram reminder"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>${esc(t.remind)}</span>` : ''}
           ${t.subtasks.length ? `<span class="tag ${sd === t.subtasks.length ? 'c-teal' : 'c-purple'}">${sd}/${t.subtasks.length}</span>` : ''}
-          ${d === todayISO() && !t.done ? `<button class="icon-btn" data-act="focus-start" data-kind="task" data-id="${t.id}" data-date="${d}" title="Focus timer: the minutes are logged by themselves" aria-label="Start focus timer">${ICON.play}</button>` : ''}
-          ${rule(t) ? `<button class="icon-btn rep-btn" data-act="delete-repeat" data-id="${t.rep}" title="Repeats ${everyLabel(rule(t))}. Tap to stop repeating" aria-label="Stop repeating">${ICON.repeat}</button>` : ''}
-          <button class="icon-btn" data-act="rename-task" data-id="${t.id}" title="Rename">${ICON.edit}</button>
-          <button class="icon-btn danger" data-act="delete-task" data-id="${t.id}" title="Delete">${ICON.del}</button>
+          <button class="icon-btn task-more" data-act="task-menu" title="Timer, subtask, repeat, rename, delete (or press and hold the task)" aria-label="Task actions">${ICON.more}</button>
         </div>
         ${t.subtasks.length ? `<ul class="subtasks">${t.subtasks.map(s => `
           <li>
@@ -336,21 +335,15 @@ function tasksCard(d) {
             <button class="icon-btn" data-act="rename-sub" data-id="${t.id}" data-sub="${s.id}" title="Rename">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-sub" data-id="${t.id}" data-sub="${s.id}" title="Delete">${ICON.del}</button>
           </li>`).join('')}</ul>` : ''}
-        <form class="add-sub" data-form="add-sub" data-id="${t.id}">
-          <input type="text" name="title" placeholder="+ Add subtask" autocomplete="off">
-        </form>
+        ${ui.subFor === t.id ? `<form class="add-sub" data-form="add-sub" data-id="${t.id}">
+          <input type="text" name="title" placeholder="Subtask, then Enter" autocomplete="off">
+        </form>` : ''}
       </div>`;
     }).join('')}
     ${!tasks.length ? '<div class="empty">No tasks for this day yet.</div>' : ''}
     ${state.inbox?.length ? `<a class="inbox-hint muted small" href="#inbox">${state.inbox.length} in Inbox · sort ${ICON.next}</a>` : ''}
     <form class="add-task" data-form="add-task">
       <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
-      <select name="every" title="Repeat">
-        <option value="">Once</option>
-        <option value="weekly">Every ${fmt(d, { weekday: 'long' })}</option>
-        <option value="workdays">Every workday</option>
-        <option value="monthly">Monthly, ${ordinal(parse(d).getDate())}</option>
-      </select>
       <button class="btn">Add</button>
     </form>
     <div class="chips">
@@ -477,9 +470,6 @@ function renderToday() {
       <div class="stack today-a">
         ${habitsMiniCard(d)}
         ${scheduleCard(d)}
-      </div>
-      <div class="stack today-b">
-        ${weekDoneCard(d)}
         ${goalsMiniCard()}
       </div>
     </div>`;
@@ -1131,6 +1121,7 @@ function renderReview() {
 
     <div class="stack">
       ${timeLogCard(d)}
+      ${weekDoneCard(d)}
       <section class="card">
         ${cardHead('Recommendations')}
         <ul class="hints" id="hints"></ul>
@@ -1328,6 +1319,16 @@ const actions = {
     item.spent = (item.spent || 0) + min;
     item.at ??= at;
     toast(`Logged ${fmtMin(min)} on ${esc(f.title)}`, 3500);
+    commit();
+  },
+  'task-menu'(el) { openTaskMenu(el.closest('.task-head')); },
+  'sub-add'(el) { ui.subFor = el.dataset.id; render(); document.querySelector(`.add-sub[data-id="${el.dataset.id}"] input`)?.focus(); },
+  'repeat-task'(el) { // this task becomes the first of a repeating series
+    const t = findTask(ui.day, el.dataset.id), r = { id: uid(), title: t.title, from: ui.day, every: el.dataset.every };
+    (state.repeats ??= []).push(r);
+    t.rep = r.id;
+    (state.days[ui.day].repeated ??= []).push(r.id);
+    toast(`Repeats ${everyLabel(r)}`, 2500);
     commit();
   },
   'delete-repeat'(el) { // stops future copies; the tasks already made stay
@@ -1561,6 +1562,27 @@ function openHabitMenu(el) {
   m.style.left = Math.min(Math.max(8, r.left + 12), innerWidth - m.offsetWidth - 8) + 'px';
   m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
 }
+function openTaskMenu(el) {
+  closeHabitMenu();
+  const id = el.dataset.task, t = findTask(ui.day, id), r = el.getBoundingClientRect();
+  if (!t) return;
+  const rule = t.rep && state.repeats?.find(x => x.id === t.rep), d = parse(ui.day);
+  const m = document.createElement('div');
+  m.className = 'habit-menu';
+  m.innerHTML = `${ui.day === todayISO() && !t.done ? `<button data-act="focus-start" data-kind="task" data-id="${id}" data-date="${ui.day}">${ICON.play}Start focus timer</button>` : ''}
+    <button data-act="sub-add" data-id="${id}">${ICON.plus}Add subtask</button>
+    <button data-act="rename-task" data-id="${id}">${ICON.edit}Rename</button>
+    ${rule ? `<button data-act="delete-repeat" data-id="${rule.id}">${ICON.repeat}Stop repeating (${everyLabel(rule)})</button>`
+      : `<div class="hm-label">${ICON.repeat}Repeat</div><div class="hm-days hm-rep">
+        <button data-act="repeat-task" data-id="${id}" data-every="weekly">Every ${fmt(ui.day, { weekday: 'short' })}</button>
+        <button data-act="repeat-task" data-id="${id}" data-every="workdays">Workdays</button>
+        <button data-act="repeat-task" data-id="${id}" data-every="monthly">Monthly, ${ordinal(d.getDate())}</button></div>`}
+    <button class="danger" data-act="delete-task" data-id="${id}">${ICON.del}Delete</button>`;
+  document.body.append(m);
+  const below = r.bottom + 6 + m.offsetHeight < innerHeight;
+  m.style.left = Math.min(Math.max(8, r.left + 24), innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
+}
 function endPress() {
   if (!press) return;
   clearTimeout(press.timer);
@@ -1571,8 +1593,8 @@ function endPress() {
 }
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.habit-menu')) closeHabitMenu();
-  const el = e.target.closest('[data-act="toggle-habit"]');
-  if (!el || e.button) return;
+  const el = e.target.closest('[data-act="toggle-habit"], .task-head[data-task]');
+  if (!el || e.button || e.target.closest('button:not([data-act="toggle-habit"])')) return;
   press = { el, x: e.clientX, y: e.clientY, startY: e.clientY, lifted: false, row: null };
   press.timer = setTimeout(() => {
     press.lifted = true;
@@ -1611,7 +1633,8 @@ document.addEventListener('pointerup', () => {
     const order = [...row.parentElement.querySelectorAll('[data-act="toggle-habit"]')].map(b => b.dataset.id);
     state.habits.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     commit();
-  } else openHabitMenu(el);
+  } else if (el.dataset.task) openTaskMenu(el);
+  else openHabitMenu(el);
 });
 document.addEventListener('pointercancel', endPress);
 let suppressClick = false;
@@ -1699,13 +1722,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- forms ----------
 const forms = {
-  'add-task'(f) {
-    const v = f.title.value.trim();
-    if (!v) return;
-    if (!f.every.value) return void dayTasks(ui.day).push(newTask(v));
-    (state.repeats ??= []).push({ id: uid(), title: v, from: ui.day, every: f.every.value });
-    fillRepeats(ui.day);
-  },
+  'add-task'(f) { const v = f.title.value.trim(); if (v) dayTasks(ui.day).push(newTask(v)); },
   'add-sub'(f) {
     const v = f.title.value.trim();
     if (!v) return;
@@ -1742,6 +1759,8 @@ const forms = {
   },
 };
 
+// Escape closes the subtask box opened from a task's menu.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.closest?.('.add-sub')) { ui.subFor = null; render(); } });
 document.addEventListener('submit', e => {
   const f = e.target;
   const fn = forms[f.dataset.form];

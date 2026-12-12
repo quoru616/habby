@@ -603,12 +603,10 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 }
 
 /* ---------- Today: 2 columns on a laptop, 3 on a wide screen ---------- */
-.today-grid { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-areas: "tasks a" "b a"; }
+.today-grid { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-areas: "tasks a"; }
 .today-grid > :first-child { grid-area: tasks; }
 .today-a { grid-area: a; }
-.today-b { grid-area: b; }
-@media (min-width: 1500px) { .today-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "tasks a b"; } }
-@media (max-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tasks" "a" "b"; } }
+@media (max-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tasks" "a"; } }
 
 /* "This week": planned = faint column, done = coloured stack inside it */
 .wd-plot { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; height: 130px; border-bottom: 1px solid var(--line); }
@@ -807,7 +805,6 @@ button, a, input, label { touch-action: manipulation; }
   body[data-tab="today"] #page > .today-grid { display: contents; }
   body[data-tab="today"] .hero { order: 1; margin-bottom: 0; }
   body[data-tab="today"] .today-a { order: 2; }
-  body[data-tab="today"] .today-b { order: 3; }
   /* Goals: title gets the full width, buttons go under it */
   .goal > .row { flex-wrap: wrap; row-gap: 0; }
   .goal > .row > .check { flex-basis: 100%; }
@@ -844,8 +841,10 @@ button, a, input, label { touch-action: manipulation; }
 .inbox-hint svg { width: 14px; height: 14px; }
 
 /* ---------- Stage 4: repeating tasks, focus timer, timeline ---------- */
-.add-task select { width: auto; flex: none; max-width: 42%; }
-.task-head .rep-btn { color: var(--accent); opacity: .8; } /* always shown: it says the task repeats */
+.rep-mark { display: inline-flex; color: var(--accent); opacity: .75; }
+.rep-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hm-label { display: flex; align-items: center; gap: 10px; padding: 9px 10px 2px; color: var(--muted); font-size: 13px; }
+.habit-menu .hm-rep button { font-size: 12.5px; padding: 7px 6px; white-space: nowrap; }
 .strike { text-decoration: line-through; }
 /* "now" in Today's schedule: a thin accent line with the time */
 .now-line { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -868,3 +867,18 @@ body.focusing .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .focus-bar, .focus-dot { animation: none; } }
 .week-note { font-size: 19px; line-height: 1.5; }
+
+/* ---------- calmer Today (2026-12-12): one greeting line, a quieter quote ---------- */
+#top-hello:empty { display: none; }
+.greeting { font-size: 38px; }
+.hero { padding: 16px 24px 18px; }
+.hero .eyebrow { display: none; }
+.hero .hand { font-size: clamp(24px, 2.4vw, 30px); line-height: 40px; }
+.hero-focus { margin-top: 0; line-height: 40px; }
+.doodle { width: 140px; }
+@media (max-width: 760px) {
+  .greeting { font-size: 28px; }
+  .hero .hand { font-size: 24px; line-height: 34px; }
+  .doodle { width: 96px; }
+}
+@media (max-width: 760px) { .hero-focus { line-height: 1.4; margin-top: 6px; } }
