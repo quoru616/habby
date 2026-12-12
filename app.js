@@ -61,7 +61,6 @@ const ui = {
   reviewDay: todayISO(),    // date shown on Review
   calMonth: todayISO().slice(0, 7),
   calDay: todayISO(),
-  habitDay: todayISO(),     // date shown on Habits
   habitEdit: false,
   goalAdd: null,            // which goal section has its "add" form open
 };
@@ -452,12 +451,11 @@ function renderToday() {
 
 // ---------- Habits ----------
 function renderHabits() {
-  const d = ui.habitDay;
+  const d = ui.reviewDay;
   const today = todayISO();
   const monday = addDays(d, -((parse(d).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d));
-  const done = list.filter(h => habitDone(d, h.id)).length;
   const s = streak();
   return `<div class="grid">
     <section class="card">
@@ -495,17 +493,6 @@ function renderHabits() {
           <span class="muted" style="padding-bottom:10px">${s === 1 ? 'day' : 'days'} with every habit done<br><span class="small">One missed day is fine. Two in a row ends it.</span></span>
         </div>
         ${squiggle(180, 24, 5)}
-      </section>
-      <section class="card">
-        ${cardHead(d === today ? 'Today' : short(d))}
-        <div class="progress">
-          <div class="ring">
-            <svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="38"/>
-              <circle class="val" cx="48" cy="48" r="38" data-anim="hring" data-to="${list.length ? Math.round(done / list.length * 100) : 0}"/></svg>
-            <b data-anim="hring-num" data-to="${list.length ? Math.round(done / list.length * 100) : 0}"></b>
-          </div>
-          <div class="muted">${done} of ${list.length} habits done.${habitsComplete(d) ? '<br>Whole routine finished.' : ''}</div>
-        </div>
       </section>
     </div>
   </div>
@@ -779,6 +766,11 @@ const HORIZONS = [
   { key: 'long', title: 'Long-term', sub: 'A year and beyond. Who you are becoming.' },
 ];
 
+// Plan: the calendar, then goals below it (they were two tabs).
+function renderPlan() {
+  return `${renderCalendar()}<h2 class="section-title page-section" id="sec-goals">Goals</h2>${renderGoals()}`;
+}
+
 function renderGoals() {
   const active = state.goals.filter(g => !g.done)
     .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
@@ -1012,7 +1004,7 @@ function hints(date) {
     const left = daysBetween(date, g.deadline);
     if (left >= 0 && left <= 14) out.push(`Goal “${esc(g.title)}” is due in ${left} days.`);
   });
-  if (!state.goals.some(g => !g.done)) out.push('You have no active goals. Add one in Goals so each day connects to something bigger.');
+  if (!state.goals.some(g => !g.done)) out.push('You have no active goals. Add one in Plan → Goals so each day connects to something bigger.');
   return out;
 }
 
@@ -1103,11 +1095,15 @@ function renderReview() {
         <textarea class="lined hand" data-field="claude" placeholder="Claude will leave notes here from chat…">${esc(r.claude)}</textarea>
       </section>
     </div>
-  </div>`;
+  </div>
+  <h2 class="section-title page-section" id="sec-habits">Habits</h2>
+  ${renderHabits()}`;
 }
 
 // ---------- render ----------
-const PAGES = { today: renderToday, habits: renderHabits, calendar: renderCalendar, goals: renderGoals, inbox: renderInbox, review: renderReview };
+const PAGES = { today: renderToday, inbox: renderInbox, plan: renderPlan, review: renderReview };
+// Old tab links still work: they open the page that now holds that part.
+const MOVED = { notes: 'inbox', calendar: 'plan', goals: 'plan', habits: 'review' };
 
 function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
@@ -1143,13 +1139,14 @@ function runAnims() {
 }
 
 function route() {
-  const tab = location.hash.slice(1) === 'notes' ? 'inbox' : location.hash.slice(1); // Notes now live under Inbox
+  const hash = location.hash.slice(1), tab = MOVED[hash] ?? hash;
   ui.tab = PAGES[tab] ? tab : 'today';
   render();
+  const sec = document.getElementById('sec-' + hash);
   const page = document.getElementById('page');
   page.classList.add('enter');
   setTimeout(() => page.classList.remove('enter'), 700); // only animate on tab switch, not on every click
-  window.scrollTo(0, 0);
+  if (sec) sec.scrollIntoView(); else window.scrollTo(0, 0);
 }
 
 // ---------- actions (buttons and checkboxes) ----------
@@ -1274,7 +1271,7 @@ const actions = {
     commit();
     if (!wasComplete && habitsComplete(date)) confetti();
   },
-  'habit-day'(el) { ui.habitDay = el.dataset.date; render(); },
+  'habit-day'(el) { ui.reviewDay = el.dataset.date; render(); },
   'habit-edit'() { ui.habitEdit = !ui.habitEdit; render(); },
   'rename-habit'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
@@ -1450,7 +1447,7 @@ document.addEventListener('click', e => {
 });
 
 // ---------- press and hold a habit: menu (rename, move, delete), or drag it up/down ----------
-// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list).
+// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (the Habits list in Review).
 let press = null;
 const noScroll = e => e.preventDefault();
 function closeHabitMenu() { document.querySelector('.habit-menu')?.remove(); }
