@@ -135,6 +135,23 @@ function repeatOn(r, date) {
   const last = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate(); // the 31st → last day of short months
   return +date.slice(8) === Math.min(+r.from.slice(8), last);
 }
+// Tasks left undone on a past day go to the Inbox once (the day keeps them, marked inInbox, so its history stays true).
+// The inbox id comes from the task id, so two devices doing this at once merge into one item. Repeating tasks come back
+// by themselves, so they stay. Only from 14 Dec 2026 (when this started) and the last 14 days, so old weeks do not flood in.
+function sweepToInbox() {
+  const today = todayISO(), from = addDays(today, -14) > '2026-12-14' ? addDays(today, -14) : '2026-12-14';
+  let moved = 0;
+  for (const [d, day] of Object.entries(state.days)) {
+    if (d < from || d >= today) continue;
+    for (const t of day.tasks) if (!t.done && !t.rep && !t.inInbox) {
+      t.inInbox = true;
+      const subs = t.subtasks.filter(x => !x.done).map(x => ({ ...x }));
+      (state.inbox ??= []).unshift({ id: 'u-' + t.id, text: t.title, created: today, from: d, ...(subs.length ? { subtasks: subs } : {}) });
+      moved++;
+    }
+  }
+  return moved;
+}
 function fillRepeats(date) {
   const day = state.days[date] ??= { tasks: [] }, due = (state.repeats ?? []).filter(r => repeatOn(r, date) && !day.repeated?.includes(r.id));
   due.forEach(r => { (day.repeated ??= []).push(r.id); day.tasks.push({ id: r.id + '-' + date, title: r.title, done: false, subtasks: [], rep: r.id }); });
@@ -840,7 +857,7 @@ function renderInbox() {
       <button class="btn">Add</button>
     </form>
     ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item${just('in' + n.id)}">
-        <span class="inbox-text">${esc(n.text)}</span>
+        <span class="inbox-text">${esc(n.text)}${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
         <span class="inbox-acts">
           <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
           <button class="chip" data-act="inbox-to" data-to="${tomorrow}" data-id="${n.id}">Tomorrow</button>
@@ -1162,7 +1179,7 @@ const MOVED = { notes: 'inbox', calendar: 'plan', goals: 'plan', habits: 'review
 
 function render() {
   const t = todayISO();
-  if ([t, addDays(t, 1), ui.day].filter(d => d >= t).map(fillRepeats).includes(true)) save();
+  if ([t, addDays(t, 1), ui.day].filter(d => d >= t).map(fillRepeats).includes(true) | sweepToInbox()) save();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   renderTop();
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
@@ -1270,7 +1287,7 @@ const actions = {
   },
   'inbox-to'(el) {
     const n = state.inbox.find(n => n.id === el.dataset.id);
-    dayTasks(el.dataset.to).push(newTask(n.text));
+    dayTasks(el.dataset.to).push({ ...newTask(n.text), subtasks: n.subtasks ?? [] });
     state.inbox = state.inbox.filter(x => x !== n);
     toast(`Added to ${el.dataset.to === todayISO() ? 'today' : 'tomorrow'}`, 2500);
     commit();
