@@ -138,12 +138,15 @@ function repeatOn(r, date) {
 // Tasks left undone on a past day go to the Inbox once (the day keeps them, marked inInbox, so its history stays true).
 // The inbox id comes from the task id, so two devices doing this at once merge into one item. Repeating tasks come back
 // by themselves, so they stay. Only from 14 Dec 2026 (when this started) and the last 14 days, so old weeks do not flood in.
+const norm = s => s.trim().toLowerCase();
 function sweepToInbox() {
   const today = todayISO(), from = addDays(today, -14) > '2026-12-14' ? addDays(today, -14) : '2026-12-14';
   let moved = 0;
   for (const [d, day] of Object.entries(state.days)) {
     if (d < from || d >= today) continue;
-    for (const t of day.tasks) if (!t.done && !t.rep && !t.inInbox) {
+    // routine (calendar items like Studying, English, Math, TKD) and habits never go: only one-off day tasks
+    const routine = new Set([...eventsOn(d).map(e => norm(e.title)), ...state.habits.map(h => norm(h.title))]);
+    for (const t of day.tasks) if (!t.done && !t.rep && !t.inInbox && !routine.has(norm(t.title))) {
       t.inInbox = true;
       const subs = t.subtasks.filter(x => !x.done).map(x => ({ ...x }));
       (state.inbox ??= []).unshift({ id: 'u-' + t.id, text: t.title, created: today, from: d, ...(subs.length ? { subtasks: subs } : {}) });
