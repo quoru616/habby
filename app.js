@@ -204,6 +204,7 @@ function streak() {
 const DAY = 864e5;
 const dow = s => (new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7; // Mon = 0
 function occurrence(e, date) {
+  if (e.skip?.includes(date)) return null; // a repeating item removed from just this day
   if (e.date === date && !e.workdays) return e;
   if (e.date > date) return null;
   if (e.yearly) return e.date.slice(5) === date.slice(5) ? e : null;
@@ -697,7 +698,7 @@ function renderCalendar() {
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
             <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}</span>
-            <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" title="Delete">${ICON.del}</button>
+            <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
@@ -1483,9 +1484,15 @@ const actions = {
     ui.just = 'e' + el.dataset.date + el.dataset.id;
     commit();
   },
+  // A repeating item (class, workday, birthday) leaves only this day; the toast offers to delete the whole series.
   'delete-event'(el) {
     const e = state.events.find(e => e.id === el.dataset.id);
-    state.events = state.events.filter(x => x.id !== e.id);
+    if (repeats(e) && el.dataset.date) (e.skip ??= []).push(el.dataset.date);
+    else state.events = state.events.filter(x => x.id !== e.id);
+    commit();
+  },
+  'delete-event-all'(el) {
+    state.events = state.events.filter(x => x.id !== el.dataset.id);
     commit();
   },
 
@@ -1555,7 +1562,8 @@ document.addEventListener('click', e => {
   const result = fn(el);
   if (before && before !== JSON.stringify(state)) {
     lastDelete = { before, after: JSON.stringify(state) };
-    toast(`${el.dataset.act === 'delete-repeat' ? 'Stopped repeating' : 'Deleted'} <button class="toast-btn" data-act="undo">Undo</button>`);
+    const ev = el.dataset.act === 'delete-event' && state.events.find(x => x.id === el.dataset.id); // still there = only this day went
+    toast(`${el.dataset.act === 'delete-repeat' ? 'Stopped repeating' : ev ? `Removed from ${fmt(el.dataset.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Deleted'} <button class="toast-btn" data-act="undo">Undo</button>${ev ? `<button class="toast-btn" data-act="delete-event-all" data-id="${ev.id}">Delete ${repeats(ev)}</button>` : ''}`);
   }
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
@@ -1899,7 +1907,15 @@ document.getElementById('import-file').addEventListener('change', async e => {
   try {
     const data = JSON.parse(await file.text());
     if (typeof data !== 'object' || !data.days || !Array.isArray(data.events) || !Array.isArray(data.goals)) throw new Error('not a dashboard backup');
-    if (!confirm('Replace all current data with this backup?')) return;
+    // First offer the gentle way: only bring back calendar items, goals, habits and notes that are gone now.
+    const kinds = ['events', 'goals', 'habits', 'notes'];
+    const missing = kinds.flatMap(k => (data[k] ?? []).filter(x => x?.id && !(state[k] ?? []).some(y => y.id === x.id)).map(x => [k, x]));
+    if (missing.length && confirm(`Bring back ${missing.length} deleted item${missing.length > 1 ? 's' : ''} from this backup?\n\n${missing.slice(0, 12).map(([, x]) => '• ' + (x.title || x.text)).join('\n')}\n\nEverything you changed since stays as it is.`)) {
+      missing.forEach(([k, x]) => (state[k] ??= []).push(x));
+      toast(`Brought back ${missing.length} item${missing.length > 1 ? 's' : ''}`, 3500);
+      return commit();
+    }
+    if (!confirm('Replace ALL current data with this backup? Changes made since the backup will be lost.')) return;
     state = { ...Store.empty(), ...data };
     commit();
   } catch (err) {

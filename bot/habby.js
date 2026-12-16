@@ -98,6 +98,7 @@ function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: habi
 const DAY = 864e5;
 const dow = s => (new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7; // Mon = 0
 function occurrence(e, date) {
+  if (e.skip?.includes(date)) return null; // a repeating item removed from just this day
   if (e.date === date && !e.workdays) return e;
   if (e.date > date) return null;
   if (e.yearly) return e.date.slice(5) === date.slice(5) ? e : null;
