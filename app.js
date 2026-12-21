@@ -86,7 +86,7 @@ let shellTag = null;
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
-    const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js'].map(f =>
+    const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js', 'sync.js'].map(f =>
       fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag') || r.headers.get('last-modified'))));
     const tag = tags.join('|');
     if (shellTag && tag !== shellTag && !document.querySelector('.toast.update'))
