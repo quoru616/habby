@@ -65,6 +65,7 @@ const ui = {
   reviewDay: todayISO(),    // date shown on Review
   calMonth: todayISO().slice(0, 7),
   calDay: todayISO(),
+  habitDay: todayISO(),     // date shown on Habits
   habitEdit: false,
   goalAdd: null,            // which goal section has its "add" form open
 };
@@ -498,7 +499,7 @@ function renderToday() {
 
 // ---------- Habits ----------
 function renderHabits() {
-  const d = ui.reviewDay;
+  const d = ui.habitDay;
   const today = todayISO();
   const monday = addDays(d, -((parse(d).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -1153,9 +1154,7 @@ function renderReview() {
       </section>
       ${weekNote(d)}
     </div>
-  </div>
-  <h2 class="section-title page-section" id="sec-habits">Habits</h2>
-  ${renderHabits()}`;
+  </div>`;
 }
 
 // ---------- focus timer: on a task (today) or a habit that takes time; Stop adds the minutes to it ----------
@@ -1177,9 +1176,9 @@ setInterval(() => { const f = focusNow(), el = document.querySelector('.focus-ti
 addEventListener('storage', e => { if (e.key === FOCUS) renderFocus(); }); // another tab started or stopped it
 
 // ---------- render ----------
-const PAGES = { today: renderToday, inbox: renderInbox, plan: renderPlan, review: renderReview };
+const PAGES = { today: renderToday, habits: renderHabits, inbox: renderInbox, plan: renderPlan, review: renderReview };
 // Old tab links still work: they open the page that now holds that part.
-const MOVED = { notes: 'inbox', calendar: 'plan', goals: 'plan', habits: 'review' };
+const MOVED = { notes: 'inbox', calendar: 'plan', goals: 'plan' };
 
 function render() {
   const t = todayISO();
@@ -1220,6 +1219,7 @@ function runAnims() {
 function route() {
   const hash = location.hash.slice(1), tab = MOVED[hash] ?? hash;
   ui.tab = PAGES[tab] ? tab : 'today';
+  if (ui.tab === 'habits') ui.habitDay = todayISO(); // always open on today, so a tick never lands on an old day
   render();
   const sec = document.getElementById('sec-' + hash);
   const page = document.getElementById('page');
@@ -1386,7 +1386,7 @@ const actions = {
     commit();
     if (!wasComplete && habitsComplete(date)) confetti();
   },
-  'habit-day'(el) { ui.reviewDay = el.dataset.date; render(); },
+  'habit-day'(el) { ui.habitDay = el.dataset.date; render(); },
   'habit-edit'() { ui.habitEdit = !ui.habitEdit; render(); },
   'rename-habit'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
@@ -1569,7 +1569,7 @@ document.addEventListener('click', e => {
 });
 
 // ---------- press and hold a habit: menu (rename, move, delete), or drag it up/down ----------
-// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (the Habits list in Review).
+// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list).
 let press = null;
 const noScroll = e => e.preventDefault();
 function closeHabitMenu() { document.querySelector('.habit-menu')?.remove(); }

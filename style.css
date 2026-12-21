@@ -543,7 +543,7 @@ button.gcell:hover { transform: scale(1.35); }
 .goal-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding-bottom: 10px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 .section-title { font: 500 26px/1.1 var(--serif); }
 .section-sub { width: 100%; font-size: 14px; }
-/* Plan and Review hold what used to be separate tabs (Goals, Habits): a bigger title marks where each part starts. */
+/* Plan holds what used to be separate tabs (Calendar, Goals): a bigger title marks where Goals starts. */
 .page-section { font-size: 34px; margin: 44px 0 20px; scroll-margin-top: 20px; }
 
 /* ---------- Review: a journal page ---------- */
