@@ -143,11 +143,15 @@ Deno.serve(async req => {
 
   // 2) morning plan, events in an hour, evening habits, review
   // shortcut: one person per project, so the latest dashboard row is "the" dashboard; filter by user if it ever has more.
-  const { data: row } = await db.from('dashboards').select('data').order('updated_at', { ascending: false }).limit(1).maybeSingle();
-  if (row?.data) for (const text of dashboardMessages(row.data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
-  if (row?.data && (force === 'backup' || (new Date(date + 'T12:00:00Z').getUTCDay() === 0 && time === '20:00'))) {
-    await sendBackup(row.data, date); sent.push('backup');
-  }
+  // Most minutes only need the calendar, so the whole dashboard (with photos) is read just at message times.
+  const backup = force === 'backup' || (new Date(date + 'T12:00:00Z').getUTCDay() === 0 && time === '20:00');
+  const full = !!force || backup || Object.values(TIMES).includes(time);
+  const { data: row, error: readError } = await db.from('dashboards').select(full ? 'data' : 'events:data->events')
+    .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+  if (readError) return new Response(readError.message, { status: 500 });
+  const data = full ? row?.data : row;
+  if (data) for (const text of dashboardMessages(data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
+  if (data && backup) { await sendBackup(data, date); sent.push('backup'); }
 
   return Response.json({ ok: true, kyiv: `${date} ${time}`, sent });
 });

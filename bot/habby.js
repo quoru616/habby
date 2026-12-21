@@ -18,6 +18,9 @@
 //   bun habby.js time "Title" --min 30 [--at HH:MM] [--date]  log time spent (marks it done)
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 // Dates and times are Kyiv time. Without --date: today.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 const BASE = process.env.HABBY_URL, KEY = process.env.HABBY_SECRET_KEY;
 if (!BASE || !KEY) fail('Missing HABBY_URL or HABBY_SECRET_KEY in .env');
 // New sb_secret_ keys go in "apikey" only; an old service_role JWT also needs Authorization.
@@ -63,10 +66,23 @@ async function load() {
   row.data = { days: {}, events: [], goals: [], reviews: {}, habits: [], habitLog: {}, ...row.data };
   return row;
 }
+// `pending` runs every minute, so it downloads (without photos) only when the dashboard changed since last time.
+async function loadPending() {
+  const file = join(tmpdir(), 'habby-pending.json'), last = 'order=updated_at.desc&limit=1';
+  const [now] = await api('dashboards?select=updated_at&' + last);
+  let row;
+  try { row = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+  if (!now || row?.updated_at !== now.updated_at) {
+    [row] = await api('dashboards?select=updated_at,days:data->days,reviews:data->reviews,habitLog:data->habitLog,weeks:data->weeks&' + last);
+    if (!row) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
+    try { writeFileSync(file, JSON.stringify(row)); } catch {} // no cache only means more traffic
+  }
+  return { data: { days: row.days ?? {}, reviews: row.reviews ?? {}, habitLog: row.habitLog ?? {}, weeks: row.weeks ?? {} } };
+}
 // updated_at changes so the app sees the new version next time it opens.
 // Only replaces the copy we read, so a change saved from the app at the same moment is never overwritten.
 async function save(row) {
-  const saved = await api(`dashboards?user_id=eq.${row.user_id}&updated_at=eq.${encodeURIComponent(row.updated_at)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
+  const saved = await api(`dashboards?user_id=eq.${row.user_id}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=updated_at`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
   if (!saved?.length) fail('Habby was changed at the same moment from another device. Run the same command again.');
 }
 const addReminder = (row, text, when, taskId = null) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
@@ -136,8 +152,8 @@ function markDone(data, d, f) {
   log.total = Math.max(log.total, habitsOn(data, d).length);
 }
 
-const row = await load(), data = row.data, title = pos.join(' ').trim();
-if (date >= kyiv().date) fillRepeats(data, date); // repeating tasks due that day show (and are saved with the next change)
+const row = await (cmd === 'pending' ? loadPending() : load()), data = row.data, title = pos.join(' ').trim();
+if (cmd !== 'pending' && date >= kyiv().date) fillRepeats(data, date); // repeating tasks due that day show (and are saved with the next change)
 if (cmd === 'today' && pos[0] >= kyiv().date) fillRepeats(data, pos[0]);
 switch (cmd) {
   case 'today': {

@@ -4,7 +4,7 @@ const Sync = {
   DIRTY: 'dashboard-dirty',     // set when this device has changes the cloud has not seen
   SEEN: 'dashboard-cloud-seen', // updated_at of the cloud copy this device last matched
   BASE: 'dashboard-cloud-base', // that cloud copy itself, for merging
-  client: null, user: null, timer: null, busy: false, again: false,
+  client: null, user: null, timer: null, busy: false, again: false, triedBase: false,
 
   async init() {
     const btn = document.getElementById('sync-btn');
@@ -59,8 +59,17 @@ const Sync = {
     this.busy = true;
     try {
       for (let tries = 0; tries < 3; tries++) {
-        const { data: row, error } = await this.client.from('dashboards')
-          .select('data, updated_at').eq('user_id', this.user.id).maybeSingle();
+        // The whole dashboard (with photos) is downloaded only when it changed: this runs every minute.
+        const read = cols => this.client.from('dashboards').select(cols).eq('user_id', this.user.id).maybeSingle();
+        const changed = r => Date.parse(r.updated_at) !== Date.parse(localStorage.getItem(this.SEEN) || '');
+        let { data: row, error } = await read('updated_at');
+        const noBase = row && !this.triedBase && !localStorage.getItem(this.BASE);
+        if (!error && row && (changed(row) || noBase)) {
+          ({ data: row, error } = await read('data, updated_at'));
+          if (!error && !row) continue; // deleted in between
+          // once per visit: a browser with full storage cannot keep the base and would download it every minute
+          if (!error) this.triedBase = true;
+        }
         if (error) return this.status('Not synced: ' + error.message, true);
         const mark = localStorage.getItem(this.DIRTY), local = Store.load();
         const updated_at = new Date().toISOString();
@@ -72,12 +81,11 @@ const Sync = {
           this.done(local, updated_at, mark);
           return this.status('Synced');
         }
-        const cloudChanged = row.updated_at !== localStorage.getItem(this.SEEN) &&
-          Date.parse(row.updated_at) !== Date.parse(localStorage.getItem(this.SEEN) || '');
+        const cloudChanged = changed(row);
         if (!mark) {
           if (localStorage.getItem(this.DIRTY)) continue; // edited while we were reading
           if (cloudChanged) applyRemote(row.data);
-          if (cloudChanged || !localStorage.getItem(this.BASE)) this.setBase(row.data, row.updated_at);
+          if (row.data && (cloudChanged || !localStorage.getItem(this.BASE))) this.setBase(row.data, row.updated_at);
           return this.status('Synced');
         }
         let next = local;
