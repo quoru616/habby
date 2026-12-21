@@ -86,7 +86,7 @@ let shellTag = null;
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
-    const tags = await Promise.all(['index.html', 'app.js', 'style.css'].map(f =>
+    const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js'].map(f =>
       fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag') || r.headers.get('last-modified'))));
     const tag = tags.join('|');
     if (shellTag && tag !== shellTag && !document.querySelector('.toast.update'))
@@ -225,6 +225,12 @@ function eventsOn(date) {
 const repeats = e => e.yearly ? 'every year' : e.weekly ? 'every week' : e.workdays ? 'every workday' : '';
 const evColor = e => e.yearly ? 'c-pink' : e.isAlt ? 'c-purple' : e.weekly || e.workdays ? 'c-teal' : 'c-blue';
 
+// How today is going, for the little character: nothing done yet, some, or everything.
+function dayMood() {
+  const d = todayISO(), p = dayProgress(d), habits = habitsOn(d);
+  const all = p.total + habits.length, done = p.done + habits.filter(h => habitDone(d, h.id)).length;
+  return all && done === all ? 'done' : done ? 'going' : 'hello';
+}
 function dayProgress(date) {
   const tasks = state.days[date]?.tasks ?? [];
   const done = tasks.filter(t => t.done).length;
@@ -275,6 +281,7 @@ const handCircle = () => `<svg class="hand-circle" viewBox="0 0 44 38" aria-hidd
 
 // Soft round blob with a line looping through it, used as a small illustration.
 function doodle() {
+  if (Design.fancy) return Design.buddy(dayMood(), 'doodle');
   return `<svg class="doodle" viewBox="0 0 220 140" aria-hidden="true">
     <path class="blob" d="M120 22c26-6 52 10 56 36s-10 52-38 56-54-8-58-34 14-52 40-58z"/>
     <path class="draw" pathLength="1" d="M4 112c30-4 44-22 58-44s10-40-6-38-14 30 6 40 46 6 64-12 20-44 2-40-10 34 14 44 50 0 64-18 12-34-2-30-2 26 16 34 30 2 18-12"/>
@@ -320,6 +327,13 @@ function renderTop() {
   ['avatar', 'avatar-top'].forEach(id => paintAvatar(document.getElementById(id), name, state.profile?.photo));
   const sq = document.getElementById('top-squiggle');
   if (!sq.innerHTML) sq.innerHTML = flourish();
+  document.querySelector('.pg-art')?.remove();
+  if (Design.fancy) { // the other looks name each tab instead of greeting on all of them
+    const g = document.getElementById('greeting');
+    g.textContent = { habits: 'Your habits', inbox: 'Your inbox', plan: 'The plan', review: 'Your review' }[ui.tab] ?? g.textContent;
+    Design.mark(g);
+    document.querySelector('.top').insertAdjacentHTML('beforeend', Design.buddy(dayMood(), 'pg-art'));
+  }
 }
 
 // ---------- Today ----------
@@ -1188,6 +1202,8 @@ function render() {
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
   document.getElementById('page').innerHTML = PAGES[ui.tab]();
   if (ui.tab === 'review') renderHints();
+  const quote = document.querySelector('.hero .hand');
+  if (quote && Design.fancy) Design.mark(quote);
   // the habit graph is wider than a phone: start at the newest weeks, not the oldest
   document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   runAnims();
@@ -1239,7 +1255,19 @@ const actions = {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     localStorage.setItem('theme', next);
+    Design.apply();
   },
+  looks(el) {
+    closeHabitMenu();
+    const r = el.getBoundingClientRect(), m = document.createElement('div');
+    m.className = 'habit-menu';
+    m.innerHTML = Design.LIST.map(l => `<button class="look" data-act="look" data-id="${l.id}" aria-pressed="${l.id === Design.id}"><i style="--a:${l.a};--b:${l.b}"></i>${l.name}</button>`).join('') +
+      `<button class="look-dark" data-act="theme">${document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>`;
+    document.body.append(m);
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+    m.style.top = r.bottom + 6 + 'px';
+  },
+  look(el) { Design.set(el.dataset.id); render(); },
   export() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
