@@ -1,6 +1,6 @@
 # Personal dashboard
 
-Personal planner for one person, 4 tabs (since 2026-12-12; before that 6, see `versions\v15-before-4-tabs` on the PC): Today (tasks with subtasks per day, habit pills), Inbox (things dropped without a day, sorted into Today/Tomorrow/Notes; Notes to self below it), Plan (Calendar: events, yearly birthdays; then Goals with deadlines, `#sec-goals`), Review (end-of-day questions + recommendations; then Habits: every day or chosen weekdays, soft streak, confetti, 6-month grid, `#sec-habits`, following Review's day). Old links `#notes #calendar #goals #habits` open the page that holds them (`MOVED` in app.js) and scroll to that part.
+Personal planner for one person, 5 tabs (Habits came back as its own tab on 2026-12-21: the owner could not find it under Review): Today (tasks with subtasks per day, habit pills), Habits (every day or chosen weekdays, soft streak, confetti, 6-month grid; always opens on today), Inbox (things dropped without a day, sorted into Today/Tomorrow/Notes; Notes to self below it), Plan (Calendar: events, yearly birthdays; then Goals with deadlines, `#sec-goals`), Review (end-of-day questions + recommendations). Old links `#notes #calendar #goals` open the page that holds them (`MOVED` in app.js) and scroll to that part.
 
 - Plain HTML/CSS/JS, no build step, no framework. Open `index.html` in a browser.
 - UI text is English. Talk to the owner in Ukrainian; they do not write code, so explain changes simply.
