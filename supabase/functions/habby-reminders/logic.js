@@ -89,6 +89,13 @@ export function dashboardMessages(data, date, time, force = '') {
   return out;
 }
 
+// What a due reminder says now: the task's current name, or null when the task is done or deleted since.
+export function reminderText(data, r) {
+  if (!r.task_id || !data?.days) return r.text;
+  const t = Object.values(data.days).flatMap(d => d.tasks ?? []).find(t => t.id === r.task_id);
+  return !t || t.done ? null : t.title;
+}
+
 // Kyiv wall-clock date and time for a moment.
 export function kyivNow(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {

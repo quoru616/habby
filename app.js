@@ -6,6 +6,8 @@ const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); retu
 const todayISO = () => iso(new Date());
 const fmt = (s, opts = { weekday: 'long', day: 'numeric', month: 'long' }) => parse(s).toLocaleDateString('en-GB', opts);
 const short = s => fmt(s, { day: 'numeric', month: 'short' });
+// Before 03:00 the evening review is still about the day that just ended.
+const reviewISO = () => new Date().getHours() < 3 ? addDays(todayISO(), -1) : todayISO();
 const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,6 +28,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   arrow: '→',
 };
 // Edit this list freely: one quote per line.
@@ -62,13 +65,26 @@ let state = Store.load();
 const ui = {
   tab: 'today',
   day: todayISO(),          // date shown on Today
-  reviewDay: todayISO(),    // date shown on Review
+  reviewDay: reviewISO(),   // date shown on Review
   calMonth: todayISO().slice(0, 7),
   calDay: todayISO(),
   habitDay: todayISO(),     // date shown on Habits
   habitEdit: false,
   goalAdd: null,            // which goal section has its "add" form open
+  whyFor: null,             // which undone item on Review has its "Why not?" field open
+  editEv: null,             // which calendar item is being edited
 };
+// A page left open overnight moves on to the new day; a date you picked yourself stays.
+let shown = { day: todayISO(), review: reviewISO() };
+function rollDay() {
+  const now = { day: todayISO(), review: reviewISO() };
+  if (now.day === shown.day && now.review === shown.review) return;
+  if (ui.reviewDay === shown.review && document.activeElement?.tagName !== 'TEXTAREA') ui.reviewDay = now.review;
+  for (const k of ['day', 'habitDay', 'calDay']) if (ui[k] === shown.day) ui[k] = now.day;
+  if (ui.calMonth === shown.day.slice(0, 7)) ui.calMonth = ui.calDay.slice(0, 7);
+  shown = now;
+  renderKeep();
+}
 
 function save() { Store.save(state); }
 // ---------- a small message at the bottom: Undo after a delete, a new version of the app ----------
@@ -98,8 +114,12 @@ function commit() { save(); render(); }
 // Data that arrived from the cloud (sync.js): show it without sending it back up.
 function applyRemote(data) {
   state = { ...Store.empty(), ...data }; Store.save(state, true);
-  // Keep the cursor where it was if the user is typing (Review answers, "why not", notes…).
-  const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') ? a : null;
+  renderKeep();
+}
+// Redraw without disturbing someone who is typing: Review answers and "why not" get their text and cursor back
+// (forms are kept by render itself).
+function renderKeep() {
+  const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') && !a.closest('form') ? a : null;
   const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
   const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
   render();
@@ -349,6 +369,10 @@ function tasksCard(d) {
   }
   return `<section class="card">
     ${cardHead(d === todayISO() ? 'Today\'s tasks' : fmt(d), dateNav(d, 'day'))}
+    <form class="add-task" data-form="add-task">
+      <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
+      <button class="btn">Add</button>
+    </form>
     ${tasks.map(t => {
       const sd = t.subtasks.filter(s => s.done).length;
       return `<div class="task">
@@ -378,10 +402,6 @@ function tasksCard(d) {
     }).join('')}
     ${!tasks.length ? '<div class="empty">No tasks for this day yet.</div>' : ''}
     ${state.inbox?.length ? `<a class="inbox-hint muted small" href="#inbox">${state.inbox.length} in Inbox · sort ${ICON.next}</a>` : ''}
-    <form class="add-task" data-form="add-task">
-      <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
-      <button class="btn">Add</button>
-    </form>
     <div class="chips">
       ${copyFrom ? `<span class="chip chip-x"><button data-act="copy-day" data-from="${copyFrom}">Copy tasks from ${fmt(copyFrom, { weekday: 'short', day: 'numeric', month: 'short' })}</button><button data-act="no-copy" title="Hide" aria-label="Hide">✕</button></span>` : ''}
     </div>
@@ -424,10 +444,15 @@ function comingUp(d) {
     </div>`).join('')}` : '';
 }
 
-function goalProgress(g) {
-  if (!g.deadline || !g.created) return null;
-  const total = Math.max(1, daysBetween(g.created, g.deadline));
-  return Math.min(100, Math.max(0, Math.round(daysBetween(g.created, todayISO()) / total * 100)));
+// A goal can lean on a habit: how many of this month's planned days it was done.
+function goalHabit(g) {
+  const h = state.habits.find(h => h.id === g.habit), today = todayISO();
+  if (!h) return null;
+  let done = 0, plan = 0;
+  for (let d = today.slice(0, 8) + '01'; d <= today; d = addDays(d, 1)) {
+    if (habitDone(d, h.id)) { done++; plan++; } else if (habitOn(h, d)) plan++;
+  }
+  return { done, plan };
 }
 
 function goalTag(g) {
@@ -571,7 +596,7 @@ function habitGraph() {
   for (let w = 0; w < weeks; w++) {
     const monday = addDays(start, w * 7);
     const mon = fmt(monday, { month: 'short' });
-    months += `<span>${mon !== lastMonth ? mon : ''}</span>`;
+    months += `<span>${mon !== lastMonth && (w || fmt(addDays(monday, 14), { month: 'short' }) === mon) ? mon : ''}</span>`; // a month that is almost over at the left edge would run into the next one
     lastMonth = mon;
     let cells = '';
     for (let i = 0; i < 7; i++) {
@@ -651,6 +676,22 @@ function favDaysCard() {
   </section>`;
 }
 
+const KINDS = { event: 'Once', weekly: 'Every week', workdays: 'Every workday', birthday: 'Every year' };
+const kindOf = e => e?.yearly ? 'birthday' : e?.weekly ? 'weekly' : e?.workdays ? 'workdays' : 'event';
+const kindFlags = k => ({ yearly: k === 'birthday', weekly: k === 'weekly', workdays: k === 'workdays' });
+const kindSelect = e => `<select name="kind" aria-label="How often">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === kindOf(e) ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+// Edit a calendar item in place. A repeating one changes on all its days; the workday that differs each week changes only its name.
+function eventForm(e) {
+  return `<form class="form-row edit-event" data-form="edit-event" data-id="${e.id}"${e.isAlt ? ' data-alt="1"' : ''}>
+    <input type="text" name="title" value="${esc(e.title)}" aria-label="Title" required autocomplete="off">
+    ${e.isAlt ? '' : `${timePicker({ value: e.time || '' })}
+    ${repeats(e) ? '' : datePicker({ name: 'date', value: e.date, clear: false })}
+    ${kindSelect(e)}`}
+    <button class="btn">Save</button><button class="btn ghost" type="button" data-act="edit-event">Cancel</button>
+    ${repeats(e) ? `<span class="muted small edit-note">${e.isAlt ? 'Changes the name on every such day.' : `Changes it ${repeats(e)}, past days too.`}</span>` : ''}
+  </form>`;
+}
+
 function renderCalendar() {
   const [y, m] = ui.calMonth.split('-').map(Number);
   const first = new Date(y, m - 1, 1);
@@ -708,23 +749,19 @@ function renderCalendar() {
             ? `<button class="icon-btn" data-act="day-nophoto" data-date="${sel}" title="Remove the photo">${ICON.nophoto}</button>`
             : `<button class="icon-btn" data-act="day-photo" data-date="${sel}" title="Add a photo to this day">${ICON.photo}</button>`}
         </div>
-        ${selEvents.length ? selEvents.map(e => `<div class="list-row">
+        ${selEvents.length ? selEvents.map(e => ui.editEv === e.id ? eventForm(e) : `<div class="list-row">
             ${evCheck(sel, e)}
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
             <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}</span>
+            <button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
           <input type="text" name="title" placeholder="Add to the day" required autocomplete="off">
           ${timePicker()}
-          <select name="kind">
-            <option value="event">Once</option>
-            <option value="weekly">Every week</option>
-            <option value="workdays">Every workday</option>
-            <option value="birthday">Every year</option>
-          </select>
+          ${kindSelect()}
           <button class="btn">Add</button>
         </form>
       </section>
@@ -799,7 +836,7 @@ function tpUpdate(tp) {
 
 // ---------- Goals ----------
 function goalCard(g) {
-  const p = goalProgress(g);
+  const p = g.done ? null : goalHabit(g);
   return `<section class="card goal${g.photo ? ' has-photo' : ''}"${g.photo ? ` style="--photo:url('${g.photo}')"` : ''}>
     <div class="row">
       <label class="check grow ${g.done ? 'done' : ''}${just('g' + g.id)}">
@@ -813,9 +850,15 @@ function goalCard(g) {
       ${g.done ? '' : `<button class="icon-btn" data-act="move-goal" data-id="${g.id}" title="Move to ${horizon(g) === 'short' ? 'long' : 'short'}-term">⇅</button>`}
       <button class="icon-btn danger" data-act="delete-goal" data-id="${g.id}" title="Delete">${ICON.del}</button>
     </div>
-    ${p !== null && !g.done ? `<div class="bar" title="Time passed"><div data-anim="goal${g.id}" data-to="${p}"></div></div>` : '<div style="height:12px"></div>'}
+    ${p ? `<div class="bar"><div data-anim="goal${g.id}" data-to="${p.plan ? Math.round(p.done / p.plan * 100) : 0}"></div></div>` : '<div style="height:12px"></div>'}
+    ${!g.done && state.habits.length ? `<div class="goal-habit">
+      <select data-act="goal-habit" data-id="${g.id}" aria-label="Habit for this goal">
+        <option value="">Link a habit…</option>
+        ${state.habits.map(h => `<option value="${h.id}" ${h.id === g.habit ? 'selected' : ''}>${esc(h.title)}</option>`).join('')}
+      </select>
+      ${p ? `<span>${p.done} of ${p.plan} ${p.plan === 1 ? 'day' : 'days'} this month</span>` : ''}</div>` : ''}
     <div class="goal-foot">
-      <span>${g.deadline ? 'by ' + fmt(g.deadline, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Anytime'}${p !== null && !g.done ? ` · ${p}% of time passed` : ''}</span>
+      <span>${g.deadline ? 'by ' + fmt(g.deadline, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Anytime'}</span>
       ${goalTag(g)}
     </div>
   </section>`;
@@ -869,6 +912,7 @@ function renderInbox() {
   return `<section class="notes inbox">
     <div class="goal-section-head">
       <h2 class="section-title">Inbox</h2><span class="muted small">${items.length}</span>
+      <button class="icon-btn inbox-search" data-act="search" title="Search everything" aria-label="Search everything">${ICON.search}</button>
       <span class="section-sub muted">Drop anything here, from the app or the bot. Sort it when you have a minute.</span>
     </div>
     <form class="form-row notes-add" data-form="add-inbox">
@@ -880,9 +924,9 @@ function renderInbox() {
         <span class="inbox-acts">
           <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
           <button class="chip" data-act="inbox-to" data-to="${tomorrow}" data-id="${n.id}">Tomorrow</button>
+          ${datePicker({ act: 'inbox-date', id: n.id, icon: true, right: true, clear: false })}
           <button class="chip" data-act="inbox-note" data-id="${n.id}">Note</button>
-          <button class="icon-btn" data-act="rename-inbox" data-id="${n.id}" title="Edit">${ICON.edit}</button>
-          <button class="icon-btn danger" data-act="delete-inbox" data-id="${n.id}" title="Delete">${ICON.del}</button>
+          <button class="icon-btn" data-act="inbox-menu" data-id="${n.id}" title="Edit or delete" aria-label="Edit or delete">${ICON.more}</button>
         </span>
       </li>`).join('')}</ol>` : '<div class="empty">Empty. Nothing on your mind, or all sorted.</div>'}
   </section>
@@ -982,6 +1026,7 @@ function weekChart(d) {
     return { day, by, items, total: items.reduce((a, i) => a + i.spent, 0) };
   });
   const total = cols.reduce((s, c) => s + c.total, 0);
+  if (!total) return ''; // nothing logged this week, nothing to show
   // average over the days of this week that have already started
   const lastDay = todayISO() < days[6] ? (todayISO() < mon ? mon : todayISO()) : days[6];
   const avg = Math.round(total / (daysBetween(mon, lastDay) + 1));
@@ -996,7 +1041,7 @@ function weekChart(d) {
 
   return `<section class="card week-chart">
     ${cardHead('Time this week', `<span class="muted small">${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short' })}</span>`)}
-    ${total ? `<div class="wc-avg"><span><span class="eyebrow">Daily average</span><br><b>${fmtMin(avg)}</b></span>
+    <div class="wc-avg"><span><span class="eyebrow">Daily average</span><br><b>${fmtMin(avg)}</b></span>
       ${pct ? `<span class="wc-delta">${arrow(pct > 0)}${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than last week</span>` : ''}</div>
     <div class="wc-plot" role="img" aria-label="Logged time per day this week, daily average ${fmtMin(avg)}">
       <span class="wc-grid" style="top:0"></span><span class="wc-tick" style="top:0">${fmtMin(top)}</span>
@@ -1010,8 +1055,7 @@ function weekChart(d) {
     </div>
     <div class="wc-days">${days.map(day => `<span class="${day === d ? 'sel' : ''}">${fmt(day, { weekday: 'narrow' })}</span>`).join('')}</div>
     <div class="wc-legend">${order.map(sl => `<div><span class="k"><i style="background:${slotColor(sl)}"></i>${esc(legend[sl].title)}</span><span class="v">${fmtMin(legend[sl].min)}</span></div>`).join('')}</div>
-    <div class="wc-total"><span>Total time</span><b>${fmtMin(total)}</b></div>`
-    : '<div class="empty">No time logged this week yet. Add it in “Where the time went” and the week fills up here.</div>'}
+    <div class="wc-total"><span>Total time</span><b>${fmtMin(total)}</b></div>
   </section>`;
 }
 
@@ -1022,61 +1066,8 @@ const ratingWord = v => !v ? 'Not rated' : v <= 1 ? 'Rough' : v <= 2 ? 'Meh' : v
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 
 // Simple rules for now; later Claude writes smarter advice into the "From Claude" box.
-function hints(date) {
-  const r = review(date);
-  const p = dayProgress(date);
-  const out = [];
-  const tomorrow = addDays(date, 1);
-
-  if (!p.total) out.push('No tasks were planned. Try writing 3 main tasks in the morning.');
-  else if (p.pct === 100) out.push('Everything done. Tomorrow you can take on a little more.');
-  else if (p.pct < 50) out.push(`Only ${p.done} of ${p.total} tasks done. Plan fewer tasks tomorrow, or split big ones into small subtasks.`);
-  else out.push(`${p.done} of ${p.total} tasks done. Move what is left to tomorrow if it still matters.`);
-
-  const items = logItems(date), total = items.reduce((s, i) => s + i.spent, 0);
-  if (items.length && !total) out.push('Add how long your done tasks took (“Where the time went”). Then these tips can use real time, not guesses.');
-  if (total) {
-    const top = items.reduce((a, b) => (b.spent > a.spent ? b : a));
-    out.push(`${fmtMin(total)} logged. Most of it went to “${esc(top.title)}”: ${fmtMin(top.spent)}, ${Math.round(top.spent / total * 100)}% of the day.`);
-    const past = [1, 2, 3, 4, 5, 6, 7].map(k => dayTotal(addDays(date, -k))).filter(Boolean);
-    if (past.length >= 3) {
-      const avg = Math.round(past.reduce((s, x) => s + x, 0) / past.length);
-      if (total > avg * 1.3) out.push(`That is more than your usual ${fmtMin(avg)} a day. Good push; keep the pace you can repeat.`);
-      else if (total < avg * 0.7) out.push(`That is less than your usual ${fmtMin(avg)} a day. One focused block tomorrow morning brings it back.`);
-    }
-    const timed = items.filter(i => i.at && i.spent);
-    if (timed.length) {
-      const start = Math.min(...timed.map(i => toMin(i.at))), end = Math.max(...timed.map(i => toMin(i.at) + i.spent));
-      if (start >= 13 * 60) out.push(`The day's work started at ${pad(Math.floor(start / 60))}:${pad(start % 60)}. Try one task before noon tomorrow.`);
-      if (end > 23 * 60) out.push('You were still going after 23:00. Finishing earlier protects tomorrow.');
-    }
-  }
-  if (rating(r) && rating(r) <= 2) out.push('A hard day. Leave some time to rest tomorrow and get enough sleep.');
-  if (r.change?.trim()) out.push(`You want to change: “${esc(r.change.trim())}”. Add one small concrete task for it tomorrow.`);
-  if (r.focus?.trim() && !(state.days[tomorrow]?.tasks ?? []).some(t => t.title === r.focus.trim()))
-    out.push(`Tomorrow's focus: “${esc(r.focus.trim())}”. <button class="chip" data-act="add-focus">+ Add to tomorrow</button>`);
-
-  const missed = date <= todayISO() ? eventsOn(date).filter(e => !e.yearly && !evDone(date, e.id) && !state.eventLog?.[date]?.[e.id]?.why?.trim()) : [];
-  const skipped = date <= todayISO() ? habitsOn(date).filter(h => !habitDone(date, h.id) && !habitWhy(date, h.id).trim()) : [];
-  if (skipped.length) out.push(`Habits not done: ${skipped.map(h => esc(h.title)).join(', ')}. Tick them, or write why.`);
-  if (missed.length) out.push(`Not ticked in your routine: ${missed.map(e => esc(e.title)).join(', ')}. Tick it, or write why it didn't happen.`);
-  eventsOn(tomorrow).forEach(e => out.push(`Tomorrow: ${esc(e.title)}${e.time ? ' at ' + esc(e.time) : ''}.`));
-
-  state.goals.filter(g => !g.done && g.deadline).forEach(g => {
-    const left = daysBetween(date, g.deadline);
-    if (left >= 0 && left <= 14) out.push(`Goal “${esc(g.title)}” is due in ${left} days.`);
-  });
-  if (!state.goals.some(g => !g.done)) out.push('You have no active goals. Add one in Plan → Goals so each day connects to something bigger.');
-  return out;
-}
-
-function renderHints() {
-  const el = document.getElementById('hints');
-  if (el) el.innerHTML = hints(ui.reviewDay).map((h, i) => `<li><span class="hint-n">${pad(i + 1)}</span><span>${h}</span></li>`).join('');
-}
-
 // The day's routine (calendar) and habits in one card. Done ones collapse into a line of chips
-// (tap to untick); what did not happen gets a tick box and an optional "Why not?".
+// (tap to untick); what did not happen gets a tick box and a "Why not?" that opens a line to write on.
 function dayCheckCard(d) {
   if (d > todayISO()) return '';
   const ev = eventsOn(d).filter(e => !e.yearly), hs = habitsOn(d);
@@ -1086,6 +1077,7 @@ function dayCheckCard(d) {
     ...hs.map(h => ({ title: h.title, done: habitDone(d, h.id), act: 'toggle-habit', id: h.id, why: habitWhy(d, h.id), whyAttr: 'data-hwhy', habit: true })),
   ];
   const done = items.filter(x => x.done), left = items.filter(x => !x.done);
+  const whyOpen = x => x.why || ui.whyFor === x.id;
   return `<section class="card routine">
     ${cardHead('Your day', `<span class="muted small">${done.length} of ${items.length} done</span>`)}
     ${left.map(x => `<div class="routine-item">
@@ -1094,8 +1086,9 @@ function dayCheckCard(d) {
           <input type="checkbox" data-act="${x.act}" data-date="${d}" data-id="${x.id}"></label>
         ${x.time ? `<span class="time">${esc(x.time)}</span>` : ''}
         <span class="grow">${esc(x.title)}${x.habit ? ' <span class="muted small">habit</span>' : ''}</span>
+        ${whyOpen(x) ? '' : `<button class="why-btn hand" data-act="why-open" data-id="${x.id}">Why not?</button>`}
       </div>
-      <input class="why-input hand" ${x.whyAttr}="${x.id}" placeholder="Why not? (optional)" value="${esc(x.why)}" autocomplete="off">
+      ${whyOpen(x) ? `<input class="why-input hand" ${x.whyAttr}="${x.id}" placeholder="Why not?" value="${esc(x.why)}" autocomplete="off">` : ''}
     </div>`).join('')}
     ${done.length ? `<div class="done-line"><span class="eyebrow">Done</span>${done.map(x => `<button class="chip on" data-act="${x.act}" data-date="${d}" data-id="${x.id}" title="Tap to untick">✓ ${esc(x.title)}</button>`).join('')}</div>` : ''}
   </section>`;
@@ -1152,21 +1145,17 @@ function renderReview() {
         : '<div class="ready-hint hand">Now write «розбери день» to your Habby bot in Telegram. The advice will appear below in Notes from Claude.</div>') : ''}
       <div class="muted small">Saved as you write.</div>
     </section>
-    ${weekChart(d)}
     </div>
 
     <div class="stack">
+      ${r.claude?.trim() ? `<section class="card note">
+        ${cardHead('Notes from Claude')}
+        <textarea class="lined hand" data-field="claude">${esc(r.claude)}</textarea>
+      </section>` : ''}
+      ${weekNote(d)}
       ${timeLogCard(d)}
       ${weekDoneCard(d)}
-      <section class="card">
-        ${cardHead('Recommendations')}
-        <ul class="hints" id="hints"></ul>
-      </section>
-      <section class="card note">
-        ${cardHead('Notes from Claude')}
-        <textarea class="lined hand" data-field="claude" placeholder="Claude will leave notes here from chat…">${esc(r.claude)}</textarea>
-      </section>
-      ${weekNote(d)}
+      ${weekChart(d)}
     </div>
   </div>`;
 }
@@ -1200,8 +1189,14 @@ function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   renderTop();
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
-  document.getElementById('page').innerHTML = PAGES[ui.tab]();
-  if (ui.tab === 'review') renderHints();
+  // A half-written form (a task, an event…) is put back as it was, whatever caused the redraw.
+  const page = document.getElementById('page'), active = document.activeElement, forms = () => [...page.querySelectorAll('form[data-form]')];
+  const drafts = forms().filter(f => f.querySelector('input[type="text"]')?.value.trim()), key = f => JSON.stringify({ ...f.dataset });
+  page.innerHTML = PAGES[ui.tab]();
+  for (const f of drafts) {
+    forms().find(x => key(x) === key(f))?.replaceWith(f);
+    if (f.isConnected && f.contains(active)) active.focus({ preventScroll: true });
+  }
   const quote = document.querySelector('.hero .hand');
   if (quote && Design.fancy) Design.mark(quote);
   // the habit graph is wider than a phone: start at the newest weeks, not the oldest
@@ -1277,6 +1272,21 @@ const actions = {
     URL.revokeObjectURL(a.href);
   },
   import() { document.getElementById('import-file').click(); },
+  search() {
+    const dlg = document.getElementById('search-dialog');
+    dlg.showModal();
+    dlg.querySelector('input').select();
+    showFound();
+  },
+  'search-close'() { document.getElementById('search-dialog').close(); },
+  found(el) {
+    const { to, date } = el.dataset;
+    if (to === 'today') ui.day = date;
+    if (to === 'review') ui.reviewDay = date;
+    if (to === 'calendar') { ui.calDay = date; ui.calMonth = date.slice(0, 7); ui.editEv = null; }
+    document.getElementById('search-dialog').close();
+    if (location.hash === '#' + to) route(); else location.hash = to;
+  },
   name() {
     ui.pfPhoto = state.profile?.photo || '';
     document.getElementById('pf-name').value = state.profile?.name || 'L';
@@ -1317,12 +1327,11 @@ const actions = {
     const v = ask('Rename subtask', s.title);
     if (v) { s.title = v; commit(); }
   },
-  'inbox-to'(el) {
-    const n = state.inbox.find(n => n.id === el.dataset.id);
-    dayTasks(el.dataset.to).push({ ...newTask(n.text), subtasks: n.subtasks ?? [] });
-    state.inbox = state.inbox.filter(x => x !== n);
-    toast(`Added to ${el.dataset.to === todayISO() ? 'today' : 'tomorrow'}`, 2500);
-    commit();
+  'inbox-to'(el) { inboxTo(el.dataset.id, el.dataset.to); },
+  'inbox-menu'(el) {
+    const id = el.dataset.id;
+    openMenu(el, `<button data-act="rename-inbox" data-id="${id}">${ICON.edit}Edit</button>
+      <button class="danger" data-act="delete-inbox" data-id="${id}">${ICON.del}Delete</button>`);
   },
   'inbox-note'(el) {
     const n = state.inbox.find(n => n.id === el.dataset.id);
@@ -1380,6 +1389,7 @@ const actions = {
     toast(`Repeats ${everyLabel(r)}`, 2500);
     commit();
   },
+  'move-task'(el) { moveTask(el.dataset.id, el.dataset.to); },
   'delete-repeat'(el) { // stops future copies; the tasks already made stay
     state.repeats = state.repeats.filter(r => r.id !== el.dataset.id);
     commit();
@@ -1454,6 +1464,7 @@ const actions = {
     const dp = el.closest('.dp');
     document.querySelectorAll('.dp.open').forEach(x => x !== dp && x.classList.remove('open'));
     if (dp.classList.toggle('open')) dpDraw(dp);
+    fitMenu(dp);
   },
   'dp-month'(el) {
     const dp = el.closest('.dp');
@@ -1472,6 +1483,7 @@ const actions = {
   'tp-open'(el) {
     const tp = el.closest('.tp');
     tp.classList.toggle('open');
+    fitMenu(tp);
     // scroll the hour list near the current time so 9:00-22:00 are in reach
     const h = tp.dataset.h || pad(Math.max(new Date().getHours() - 2, 0));
     const btn = tp.querySelector(`[data-act="tp-h"][data-v="${h}"]`);
@@ -1488,6 +1500,10 @@ const actions = {
     const tp = el.closest('.tp'); delete tp.dataset.h; delete tp.dataset.m; tpUpdate(tp); tp.classList.remove('open');
     tp.querySelector('input').dispatchEvent(new Event('change', { bubbles: true }));
   },
+  'why-open'(el) {
+    ui.whyFor = el.dataset.id; render();
+    document.querySelector(`.why-input:is([data-why="${el.dataset.id}"], [data-hwhy="${el.dataset.id}"])`)?.focus();
+  },
   'open-review'(el) { ui.reviewDay = el.dataset.date; location.hash = '#review'; },
   'rday-set'(el) { ui.reviewDay = el.dataset.date; render(); },
 
@@ -1501,6 +1517,7 @@ const actions = {
     render();
   },
   'cal-pick'(el) {
+    ui.editEv = null;
     ui.calDay = el.dataset.date;
     ui.calMonth = ui.calDay.slice(0, 7);
     if (el.tagName === 'A') return 'keep-default'; // link from Today: let the hash change open Calendar
@@ -1511,6 +1528,10 @@ const actions = {
     l.done = !l.done;
     ui.just = 'e' + el.dataset.date + el.dataset.id;
     commit();
+  },
+  'edit-event'(el) {
+    ui.editEv = el.dataset.id ?? null; render();
+    document.querySelector('.edit-event input[name="title"]')?.focus();
   },
   // A repeating item (class, workday, birthday) leaves only this day; the toast offers to delete the whole series.
   'delete-event'(el) {
@@ -1573,11 +1594,6 @@ const actions = {
     // the PC watcher (bot/watch.js) sees the tick within a minute and has Claude analyse the day
     const r = review(ui.reviewDay); r.ready = !r.ready; ui.just = 'ready' + ui.reviewDay; commit();
   },
-  'add-focus'() {
-    dayTasks(addDays(ui.reviewDay, 1)).push(newTask(review(ui.reviewDay).focus.trim()));
-    save();
-    renderHints();
-  },
 };
 
 document.addEventListener('click', e => {
@@ -1600,6 +1616,50 @@ document.addEventListener('click', e => {
 // Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list).
 let press = null;
 const noScroll = e => e.preventDefault();
+// A picker opened inside a menu makes it taller: keep it on screen.
+function fitMenu(el) {
+  const m = el.closest('.habit-menu');
+  if (m) m.style.top = Math.max(8, Math.min(m.offsetTop, innerHeight - m.offsetHeight - 8)) + 'px';
+}
+function inboxTo(id, date) {
+  const n = state.inbox.find(n => n.id === id);
+  dayTasks(date).push({ ...newTask(n.text), subtasks: n.subtasks ?? [] });
+  state.inbox = state.inbox.filter(x => x !== n);
+  toast(`Added to ${dayName(date)}`, 2500);
+  commit();
+}
+const dayName = d => d === todayISO() ? 'today' : d === addDays(todayISO(), 1) ? 'tomorrow' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' });
+function moveTask(id, to) {
+  const from = ui.day, t = findTask(from, id);
+  if (!t || to === from) return;
+  state.days[from].tasks = dayTasks(from).filter(x => x !== t);
+  state.inbox = state.inbox?.filter(n => n.id !== 'u-' + id); // an old undone task also has a copy there
+  delete t.inInbox;
+  dayTasks(to).push(t);
+  toast(`Moved to ${dayName(to)}`, 2500);
+  commit();
+  if (t.remind) saveReminder(to, t);
+}
+function setTaskTime(date, id, time) {
+  const t = findTask(date, id);
+  if (!t) return;
+  if (time) t.remind = time; else delete t.remind;
+  commit();
+  saveReminder(date, t);
+}
+// The Telegram message itself is a row in `reminders`, sent by the Edge Function (the bot adds rows the same way).
+async function saveReminder(date, t) {
+  const when = t.remind && new Date(`${date}T${t.remind}:00`), at = t.remind;
+  const failed = () => toast('Time saved here, but the Telegram reminder was not set. Try again when you are online and signed in.', 6000);
+  if (!Sync.user) return failed();
+  try {
+    const db = () => Sync.client.from('reminders');
+    let { error } = await db().delete().eq('task_id', t.id).is('sent_at', null);
+    if (!error && when > new Date()) ({ error } = await db().insert({ text: t.title, remind_at: when.toISOString(), task_date: date, task_id: t.id }));
+    if (error) return failed();
+    if (at) toast(when > new Date() ? `Telegram will remind you ${dayName(date)} at ${at}` : 'That time has already passed, so there will be no reminder', 3500);
+  } catch { failed(); }
+}
 function closeHabitMenu() { document.querySelector('.habit-menu')?.remove(); }
 function openHabitMenu(el) {
   closeHabitMenu();
@@ -1614,20 +1674,33 @@ function openHabitMenu(el) {
     ${i < state.habits.length - 1 ? `<button data-act="move-habit" data-id="${id}" data-step="1">${ICON.down}Move down</button>` : ''}
     <button class="danger" data-act="delete-habit" data-id="${id}">${ICON.del}Delete</button>`;
   document.body.append(m);
-  const below = r.bottom + 6 + m.offsetHeight < innerHeight;
-  m.style.left = Math.min(Math.max(8, r.left + 12), innerWidth - m.offsetWidth - 8) + 'px';
-  m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
+  placeMenu(m, r, 12);
+}
+function openMenu(el, html) {
+  closeHabitMenu();
+  const m = Object.assign(document.createElement('div'), { className: 'habit-menu', innerHTML: html });
+  document.body.append(m);
+  placeMenu(m, el.getBoundingClientRect());
+}
+// Under the thing it belongs to, or above when there is no room; always fully on screen.
+function placeMenu(m, r, dx = 0) {
+  const h = m.offsetHeight, top = r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - h - 6;
+  m.style.left = Math.min(Math.max(8, r.left + dx), innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
 }
 function openTaskMenu(el) {
   closeHabitMenu();
   const id = el.dataset.task, t = findTask(ui.day, id), r = el.getBoundingClientRect();
   if (!t) return;
-  const rule = t.rep && state.repeats?.find(x => x.id === t.rep), d = parse(ui.day);
+  const rule = t.rep && state.repeats?.find(x => x.id === t.rep), d = parse(ui.day), next = addDays(todayISO(), 1);
   const m = document.createElement('div');
   m.className = 'habit-menu';
   m.innerHTML = `${ui.day === todayISO() && !t.done ? `<button data-act="focus-start" data-kind="task" data-id="${id}" data-date="${ui.day}">${ICON.play}Start focus timer</button>` : ''}
     <button data-act="sub-add" data-id="${id}">${ICON.plus}Add subtask</button>
     <button data-act="rename-task" data-id="${id}">${ICON.edit}Rename</button>
+    ${t.done ? '' : `${ui.day === next ? '' : `<button data-act="move-task" data-id="${id}" data-to="${next}">${ICON.next}Move to tomorrow</button>`}
+    ${datePicker({ act: 'task-date', id, placeholder: 'Move to another day', clear: false })}
+    ${timePicker({ value: t.remind || '', act: 'task-time', id, ph: 'Set a time, remind me' })}`}
     ${rule ? `<button data-act="delete-repeat" data-id="${rule.id}">${ICON.repeat}Stop repeating (${everyLabel(rule)})</button>`
       : `<div class="hm-label">${ICON.repeat}Repeat</div><div class="hm-days hm-rep">
         <button data-act="repeat-task" data-id="${id}" data-every="weekly">Every ${fmt(ui.day, { weekday: 'short' })}</button>
@@ -1635,9 +1708,7 @@ function openTaskMenu(el) {
         <button data-act="repeat-task" data-id="${id}" data-every="monthly">Monthly, ${ordinal(d.getDate())}</button></div>`}
     <button class="danger" data-act="delete-task" data-id="${id}">${ICON.del}Delete</button>`;
   document.body.append(m);
-  const below = r.bottom + 6 + m.offsetHeight < innerHeight;
-  m.style.left = Math.min(Math.max(8, r.left + 24), innerWidth - m.offsetWidth - 8) + 'px';
-  m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
+  placeMenu(m, r, 24);
 }
 function endPress() {
   if (!press) return;
@@ -1648,7 +1719,12 @@ function endPress() {
   press = null;
 }
 document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('.habit-menu')) closeHabitMenu();
+  if (!e.target.closest('.habit-menu')) {
+    // an hour picked without minutes counts too: save it when the menu is left
+    const time = document.querySelector('.habit-menu .tp.open input');
+    if (time?.value) time.dispatchEvent(new Event('change', { bubbles: true }));
+    closeHabitMenu();
+  }
   const el = e.target.closest('[data-act="toggle-habit"], .task-head[data-task]');
   if (!el || e.button || e.target.closest('button:not([data-act="toggle-habit"])')) return;
   press = { el, x: e.clientX, y: e.clientY, startY: e.clientY, lifted: false, row: null };
@@ -1696,7 +1772,7 @@ document.addEventListener('pointercancel', endPress);
 let suppressClick = false;
 document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
-  if (e.target.closest('.habit-menu [data-act]:not(.keep)')) setTimeout(closeHabitMenu);
+  if (e.target.closest('.habit-menu [data-act]:not(.keep)') && !e.target.closest('.dp, .tp')) setTimeout(closeHabitMenu);
 }, true);
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"]')) e.preventDefault(); });
 
@@ -1707,12 +1783,20 @@ document.addEventListener('change', e => {
     state.goals.find(g => g.id === e.target.dataset.id).deadline = e.target.value || null;
     return commit();
   }
+  if (act === 'goal-habit') {
+    const g = state.goals.find(g => g.id === e.target.dataset.id);
+    if (e.target.value) g.habit = e.target.value; else delete g.habit;
+    return commit();
+  }
+  if (act === 'task-time') { closeHabitMenu(); return setTaskTime(ui.day, e.target.dataset.id, e.target.value); }
   if (act === 'log-set') {
     const m = parseDuration(e.target.value), entry = logEntry(ui.reviewDay, e.target.dataset.kind, e.target.dataset.id);
     if (m !== null) { entry.spent = m; ui.just = 'log' + e.target.dataset.id; }
     return commit(); // a value it cannot read just goes back to the saved one
   }
   if (!e.target.value) return;
+  if (act === 'inbox-date') return inboxTo(e.target.dataset.id, e.target.value);
+  if (act === 'task-date') { closeHabitMenu(); return moveTask(e.target.dataset.id, e.target.value); }
   if (act === 'day-pick') { ui.day = e.target.value; render(); }
   if (act === 'rday-pick') { ui.reviewDay = e.target.value; render(); }
 });
@@ -1721,14 +1805,13 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   if (e.target.dataset.hwhy) {
     const log = (state.habitLog[ui.reviewDay] ??= { done: [], total: habitsOn(ui.reviewDay).length });
-    (log.why ??= {})[e.target.dataset.hwhy] = e.target.value; save(); return renderHints();
+    (log.why ??= {})[e.target.dataset.hwhy] = e.target.value; return save();
   }
-  if (e.target.dataset.why) { evLog(ui.reviewDay, e.target.dataset.why).why = e.target.value; save(); return renderHints(); }
+  if (e.target.dataset.why) { evLog(ui.reviewDay, e.target.dataset.why).why = e.target.value; return save(); }
   const key = e.target.dataset.field;
   if (!key) return;
   review(ui.reviewDay)[key] = e.target.value;
   save();
-  renderHints();
 });
 
 // ---------- star rating: press and slide, half steps ----------
@@ -1788,7 +1871,20 @@ const forms = {
   },
   'add-event'(f) {
     const v = f.title.value.trim();
-    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, yearly: f.kind.value === 'birthday', weekly: f.kind.value === 'weekly', workdays: f.kind.value === 'workdays' });
+    if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, ...kindFlags(f.kind.value) });
+  },
+  'edit-event'(f) {
+    const e = state.events.find(e => e.id === f.dataset.id), v = f.title.value.trim();
+    if (!e || !v) return;
+    ui.editEv = null;
+    if (f.dataset.alt) { e.alt.title = v; return; }
+    const kind = f.kind.value, was = kindOf(e);
+    Object.assign(e, { title: v, time: f.time.value || null, ...kindFlags(kind) });
+    if (kind === 'event') {
+      e.date = was === 'event' ? f.date.value : ui.calDay; // "once" now means the day you are looking at
+      ui.calDay = e.date; ui.calMonth = e.date.slice(0, 7);
+    } else if (was === 'event' && f.date.value) e.date = f.date.value;
+    if (kind !== was) delete e.skip;
   },
   profile(f) {
     const name = f.name.value.trim();
@@ -1825,6 +1921,7 @@ document.addEventListener('submit', e => {
   // Remember which input had focus so you can keep typing after adding.
   const focusKey = f.dataset.form + (f.dataset.id || '');
   fn(f);
+  f.querySelectorAll('input[type="text"]').forEach(i => { i.value = ''; }); // sent, so no longer a draft
   commit();
   const again = [...document.querySelectorAll('form[data-form]')].find(x => x.dataset.form + (x.dataset.id || '') === focusKey);
   again?.querySelector('input[name="title"]')?.focus();
@@ -1832,6 +1929,36 @@ document.addEventListener('submit', e => {
 
 // Link that opens the Habby bot chat with «розбери день» typed in (Telegram's ?text= deep link).
 const botLink = d => window.CONFIG?.bot ? `https://t.me/${CONFIG.bot}?text=${encodeURIComponent(d === todayISO() ? 'розбери день' : 'розбери день ' + d)}` : '';
+// ---------- search: every place where you wrote something ----------
+function findAll(text) {
+  const q = norm(text), out = [];
+  if (q.length < 2) return out;
+  const add = (kind, to, date, ...texts) => { const hit = texts.find(t => t && norm(t).includes(q)); if (hit) out.push({ kind, to, date, text: hit }); };
+  for (const [d, day] of Object.entries(state.days)) for (const t of day.tasks) add('Task', 'today', d, t.title, ...t.subtasks.map(s => s.title));
+  for (const [d, r] of Object.entries(state.reviews)) for (const k of ['good', 'wrong', 'change', 'claude']) add(k === 'claude' ? 'Claude' : 'Review', 'review', d, r[k]);
+  for (const e of state.events) add('Calendar', 'calendar', e.date, e.title, e.alt?.title);
+  for (const n of state.notes ?? []) add('Note', 'inbox', n.created, n.text);
+  for (const n of state.inbox ?? []) add('Inbox', 'inbox', n.created, n.text);
+  for (const g of state.goals) add('Goal', 'goals', g.deadline ?? g.created, g.title);
+  for (const h of state.habits) add('Habit', 'habits', '', h.title);
+  return out.sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999'));
+}
+// The words around the hit, with the hit marked.
+function snippet(text, q) {
+  const i = text.toLowerCase().indexOf(q), from = i > 40 ? i - 30 : 0;
+  if (i < 0) return esc(text.slice(0, 120));
+  return `${from ? '…' : ''}${esc(text.slice(from, i))}<b>${esc(text.slice(i, i + q.length))}</b>${esc(text.slice(i + q.length, i + q.length + 70))}${text.length > i + q.length + 70 ? '…' : ''}`;
+}
+function showFound() {
+  const text = document.querySelector('#search-dialog input').value, all = findAll(text);
+  document.getElementById('found').innerHTML = norm(text).length < 2 ? '' : all.length ? all.slice(0, 40).map(x => `<button type="button" class="list-row found" data-act="found" data-to="${x.to}" data-date="${x.date}">
+      <span class="grow">${snippet(x.text, norm(text))}</span>
+      <span class="muted small">${x.kind}${x.date ? ' · ' + short(x.date) : ''}</span></button>`).join('') + (all.length > 40 ? `<div class="muted small">And ${all.length - 40} more. Type a longer word.</div>` : '')
+    : '<div class="empty">Nothing found.</div>';
+}
+document.querySelector('#search-dialog input').addEventListener('input', showFound);
+document.querySelector('#search-dialog form').addEventListener('submit', e => { e.preventDefault(); document.querySelector('.found')?.click(); });
+
 // ---------- restore a backup ----------
 // Choose which part of a picture to keep: the whole photo is shown, the frame marks what will be visible.
 // Drag the frame to move it; the corner handle, slider or wheel changes its size.
@@ -1952,9 +2079,10 @@ document.getElementById('import-file').addEventListener('change', async e => {
 });
 
 // Refresh the greeting once a minute (morning → afternoon etc.)
-setInterval(renderTop, 60000);
+setInterval(() => { renderTop(); rollDay(); }, 60000);
+addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
 route();
 checkVersion();
 setInterval(checkVersion, 10 * 60e3);
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkVersion());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { rollDay(); checkVersion(); } });
