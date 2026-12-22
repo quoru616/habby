@@ -313,9 +313,6 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 }
 .rating button:hover { transform: translateY(-2px); opacity: 1; }
 .rating button.on { filter: none; opacity: 1; border-color: var(--accent); }
-.hints { list-style: none; margin: 0; padding: 0; }
-.hints li { padding: 9px 0; }
-.hints li + li { border-top: 1px solid var(--line); }
 
 /* ---------- entrance when switching tabs ---------- */
 .enter .card, .enter .hero { animation: rise .5s var(--ease) both; }
@@ -569,9 +566,6 @@ textarea.lined::placeholder { color: color-mix(in srgb, var(--muted) 70%, transp
 .mood-dot { width: var(--s); height: var(--s); border-radius: 50%; border: 1.5px solid currentColor; transition: background .25s, transform .3s var(--ease); }
 .mood button.on { color: var(--accent); border-color: var(--line); }
 .mood button.on .mood-dot { background: var(--accent); border-color: var(--accent); transform: scale(1.15); }
-.hints li { display: flex; gap: 14px; }
-.hints li::before { display: none; }
-.hint-n { font: 500 15px var(--serif); color: var(--muted); flex: none; }
 .note textarea.lined { min-height: 128px; }
 .goal .icon-btn { opacity: 0; transition: opacity .2s; }
 /* goal with a background photo: darkened so the text stays readable */
@@ -764,7 +758,6 @@ button, a, input, label { touch-action: manipulation; }
   .review-grid .rate-card { order: -4; }
   .review-grid .routine { order: -3; }
   .review-grid .timelog { order: -2; }
-  .review-grid .week-chart { order: -1; }
 }
 
 /* ---------- week chart (like Screen Time) ---------- */
@@ -795,11 +788,12 @@ button, a, input, label { touch-action: manipulation; }
 .remind-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); }
 .remind-tag svg { width: 13px; height: 13px; }
 
+/* the big greeting only on Today; other tabs start right at their content */
+body:not([data-tab="today"]) :is(#top-hello, #greeting, #top-squiggle) { display: none; }
+body:not([data-tab="today"]) .top { align-items: center; margin-bottom: 14px; }
+
 /* ---------- phone: same design, handier order ---------- */
 @media (max-width: 760px) {
-  /* the big greeting only on Today; other tabs start right at their content */
-  body:not([data-tab="today"]) #top-hello, body:not([data-tab="today"]) #greeting, body:not([data-tab="today"]) #top-squiggle { display: none; }
-  body:not([data-tab="today"]) .top { align-items: center; margin-bottom: 14px; }
   /* Today: tasks first, then the quote, then the rest */
   body[data-tab="today"] #page { display: flex; flex-direction: column; gap: 20px; }
   body[data-tab="today"] #page > .today-grid { display: contents; }
@@ -882,3 +876,33 @@ body.focusing .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .doodle { width: 96px; }
 }
 @media (max-width: 760px) { .hero-focus { line-height: 1.4; margin-top: 6px; } }
+
+/* ---------- 2026-12-21: shorter Review, edit in place, search ---------- */
+.why-btn { flex: none; border: 0; background: none; color: var(--muted); font-size: 17px; padding: 4px 2px; cursor: pointer; }
+.why-btn:hover { color: var(--accent); }
+.edit-event { margin: 10px 0; }
+.edit-event .edit-note { flex-basis: 100%; }
+.goal-habit { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.goal-habit select { max-width: 60%; padding: 4px 6px; font-size: 13px; }
+.goal.has-photo .goal-habit { color: rgb(255 255 255 / .85); }
+/* pickers inside a menu open in line, so the menu grows instead of the picker being cut off */
+.habit-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.habit-menu :is(.dp, .tp) .tp-btn { border: 0; background: none; }
+.habit-menu :is(.dp-pop, .tp-pop) { display: none; position: static; width: auto; border: 0; box-shadow: none; padding: 4px 8px 8px; }
+.habit-menu :is(.dp.open .dp-pop, .tp.open .tp-pop) { display: block; }
+.habit-menu :is(.dp-pop, .tp-pop) button { width: auto; padding: 6px 0; justify-content: center; }
+.habit-menu .dp-head .icon-btn { width: 30px; }
+.habit-menu .dp-grid button.on, .habit-menu .tp-list button.on { background: var(--accent); color: var(--card); }
+.search-dialog { width: min(560px, calc(100% - 32px)); margin-top: 10vh; }
+#found { max-height: 56vh; overflow-y: auto; }
+.found { width: 100%; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.found:hover { color: var(--accent); }
+/* the header is full on a phone, so search sits on the Inbox tab there */
+.inbox-search { display: none; }
+.inbox-item { position: relative; }
+.inbox-item .dp { position: static; }
+@media (max-width: 760px) {
+  .tools .tool-btn[data-act="search"] { display: none; }
+  .inbox-search { display: inline-flex; margin-left: auto; }
+  .inbox-item .dp.right .dp-pop { left: 0; right: auto; }
+}

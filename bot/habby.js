@@ -60,21 +60,28 @@ async function api(path, opts = {}) {
   if (!r.ok) fail(`Supabase ${r.status}: ${await r.text()}`);
   return r.status === 204 ? null : r.json();
 }
+// Whose dashboard. The site is public, so someone else could sign up: never guess between two people.
+async function mine() {
+  const rows = await api('dashboards?select=user_id,updated_at');
+  if (!rows.length) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
+  const me = process.env.HABBY_USER_ID ? rows.find(r => r.user_id === process.env.HABBY_USER_ID) : rows.length === 1 && rows[0];
+  if (!me) fail('Another account has a dashboard in this project. Delete it in Supabase → Authentication → Users, or put your own user id in .env as HABBY_USER_ID=...');
+  return me;
+}
 async function load() {
-  const [row] = await api('dashboards?select=user_id,data,updated_at&order=updated_at.desc&limit=1');
-  if (!row) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
+  const [row] = await api(`dashboards?select=user_id,data,updated_at&user_id=eq.${(await mine()).user_id}`);
+  if (!row) fail('The dashboard has just disappeared. Try again.');
   row.data = { days: {}, events: [], goals: [], reviews: {}, habits: [], habitLog: {}, ...row.data };
   return row;
 }
 // `pending` runs every minute, so it downloads (without photos) only when the dashboard changed since last time.
 async function loadPending() {
-  const file = join(tmpdir(), 'habby-pending.json'), last = 'order=updated_at.desc&limit=1';
-  const [now] = await api('dashboards?select=updated_at&' + last);
+  const file = join(tmpdir(), 'habby-pending.json'), now = await mine();
   let row;
   try { row = JSON.parse(readFileSync(file, 'utf8')); } catch {}
-  if (!now || row?.updated_at !== now.updated_at) {
-    [row] = await api('dashboards?select=updated_at,days:data->days,reviews:data->reviews,habitLog:data->habitLog,weeks:data->weeks&' + last);
-    if (!row) fail('No dashboard yet: sign in once in the Habby app (cloud button).');
+  if (row?.updated_at !== now.updated_at || row.user_id !== now.user_id) {
+    [row] = await api('dashboards?select=user_id,updated_at,days:data->days,reviews:data->reviews,habitLog:data->habitLog,weeks:data->weeks&user_id=eq.' + now.user_id);
+    if (!row) fail('The dashboard has just disappeared. Try again.');
     try { writeFileSync(file, JSON.stringify(row)); } catch {} // no cache only means more traffic
   }
   return { data: { days: row.days ?? {}, reviews: row.reviews ?? {}, habitLog: row.habitLog ?? {}, weeks: row.weeks ?? {} } };

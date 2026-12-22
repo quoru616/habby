@@ -87,3 +87,11 @@ console.log('logic ok');
   assert.ok(dashboardMessages(data, '2026-12-21', '08:00')[0].includes('Pay phone'));
   console.log('repeats OK');
 }
+
+{ // a due reminder follows its task: renamed, moved, done, deleted
+  const { reminderText } = await import('./logic.js');
+  const data = { days: { '2026-12-22': { tasks: [{ id: 'a', title: 'New name', done: false }, { id: 'b', title: 'B', done: true }] } } };
+  const say = (task_id, d = data) => reminderText(d, { text: 'Old name', task_id });
+  if (say(null) !== 'Old name' || say('a') !== 'New name' || say('b') !== null || say('gone') !== null || say('a', null) !== 'Old name') throw new Error('reminderText');
+  console.log('reminderText ok');
+}

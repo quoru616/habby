@@ -23,9 +23,9 @@ html:not([data-design="paper"]) .hero-focus svg { width: 34px; }
 @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } }
 .pg-art { position: absolute; right: 150px; top: -14px; height: 104px; width: auto; }
 body[data-tab="today"] .pg-art { display: none; }
+html:not([data-design="paper"]) body:not([data-tab="today"]) #greeting { display: block; }
+html:not([data-design="paper"]) body:not([data-tab="today"]) .top { align-items: flex-start; }
 @media (max-width: 760px) {
-  html:not([data-design="paper"]) body:not([data-tab="today"]) #greeting { display: block; }
-  html:not([data-design="paper"]) body:not([data-tab="today"]) .top { align-items: flex-start; }
   html:not([data-design="paper"]) .hero { min-height: 150px; padding: 20px; }
   html:not([data-design="paper"]) .hero .hand { font-size: 25px; line-height: 1.15; max-width: 62%; }
   html:not([data-design="paper"]) .hero-focus { max-width: 62%; font-size: 19px; }
@@ -135,3 +135,4 @@ html[data-design="blue"]:not([data-design="paper"]) .hero { background: transpar
 .look[aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
 .look-dark { border-top: 1px solid var(--line) !important; border-radius: 0 0 9px 9px !important; margin-top: 4px; }
 @media (max-width: 760px) { .tools .tool-btn[data-act="theme"] { display: none; } } /* light/dark is in the palette menu there */
+[data-design="bloom"] .dp-grid button { font-size: 13px; padding: 0; min-width: 0; } [data-design="bloom"] .dp-head b { font-size: 15px; }
