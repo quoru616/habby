@@ -252,8 +252,9 @@ function easter(y) {
   return addDays(`${y}-03-22`, d + e + 13);
 }
 function holidaysOn(date) {
-  const title = date === easter(+date.slice(0, 4)) ? 'Easter' : HOLIDAYS[date.slice(5)];
-  return title ? [{ id: 'holiday', title, holiday: true }] : [];
+  const [y, m, d] = date.split('-').map(Number), sunday = dow(date) === 6 && Math.ceil(d / 7); // which Sunday of the month
+  return [HOLIDAYS[date.slice(5)], date === easter(y) && 'Easter', m === 5 && sunday === 2 && "Mother's Day", m === 6 && sunday === 3 && "Father's Day"]
+    .filter(Boolean).map(title => ({ id: 'holiday', title, holiday: true }));
 }
 // Everything the calendar shows on a day. A holiday the owner has added by hand is not shown twice.
 function shownOn(date) {
