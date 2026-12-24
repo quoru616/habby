@@ -137,7 +137,7 @@ const favBtn = date => `<button class="icon-btn fav-btn${dayInfo(date).fav ? ' o
 const evLog = (date, id) => ((state.eventLog ??= {})[date] ??= {})[id] ??= {};
 const evDone = (date, id) => !!state.eventLog?.[date]?.[id]?.done;
 // Birthdays are not something you do, so they get no tick.
-const evCheck = (date, e) => date > todayISO() || e.yearly ? '' : `<label class="check ev-check${just('e' + date + e.id)}" title="Done">
+const evCheck = (date, e) => date > todayISO() || e.yearly || e.holiday ? '' : `<label class="check ev-check${just('e' + date + e.id)}" title="Done">
   <input type="checkbox" data-act="toggle-ev" data-date="${date}" data-id="${e.id}" ${evDone(date, e.id) ? 'checked' : ''}></label>`;
 const evWhy = (date, e) => {
   const why = !evDone(date, e.id) && state.eventLog?.[date]?.[e.id]?.why?.trim();
@@ -242,8 +242,26 @@ function eventsOn(date) {
   return state.events.map(e => occurrence(e, date)).filter(Boolean)
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
+// Main holidays, worked out for any year. Only shown (Calendar, Schedule, Coming up): never saved, nothing to tick or edit,
+// so Review, the bot and Telegram do not see them.
+const HOLIDAYS = { '01-01': 'New Year', '02-14': "Valentine's Day", '03-08': "Women's Day", '08-24': 'Independence Day',
+  '10-31': 'Halloween', '12-06': 'St Nicholas Day', '12-25': 'Christmas', '12-31': "New Year's Eve" };
+// Easter by the eastern (Orthodox) tradition. shortcut: +13 days from the Julian calendar is right for 1900–2099.
+function easter(y) {
+  const d = (19 * (y % 19) + 15) % 30, e = (2 * (y % 4) + 4 * (y % 7) - d + 34) % 7;
+  return addDays(`${y}-03-22`, d + e + 13);
+}
+function holidaysOn(date) {
+  const title = date === easter(+date.slice(0, 4)) ? 'Easter' : HOLIDAYS[date.slice(5)];
+  return title ? [{ id: 'holiday', title, holiday: true }] : [];
+}
+// Everything the calendar shows on a day. A holiday the owner has added by hand is not shown twice.
+function shownOn(date) {
+  const ev = eventsOn(date);
+  return holidaysOn(date).filter(h => !ev.some(e => norm(e.title) === norm(h.title))).concat(ev);
+}
 const repeats = e => e.yearly ? 'every year' : e.weekly ? 'every week' : e.workdays ? 'every workday' : '';
-const evColor = e => e.yearly ? 'c-pink' : e.isAlt ? 'c-purple' : e.weekly || e.workdays ? 'c-teal' : 'c-blue';
+const evColor = e => e.holiday ? 'c-red' : e.yearly ? 'c-pink' : e.isAlt ? 'c-purple' : e.weekly || e.workdays ? 'c-teal' : 'c-blue';
 
 // How today is going, for the little character: nothing done yet, some, or everything.
 function dayMood() {
@@ -410,7 +428,7 @@ function tasksCard(d) {
 
 // The day in time order: calendar items and tasks that have a time (reminder or logged start), with a "now" line today.
 function scheduleCard(d) {
-  const rows = eventsOn(d).map(e => ({ time: e.time, html: `<div class="list-row">
+  const rows = shownOn(d).map(e => ({ time: e.time, html: `<div class="list-row">
         ${evCheck(d, e)}
         <span class="dot ${evColor(e)}"></span>
         <span class="time">${e.time ? esc(e.time) : '—'}</span>
@@ -434,7 +452,7 @@ function comingUp(d) {
   const items = [];
   for (let i = 1; i <= 7; i++) {
     const day = addDays(d, i);
-    eventsOn(day).filter(e => !e.weekly && !e.workdays).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
+    shownOn(day).filter(e => !e.weekly && !e.workdays).forEach(e => items.push({ day, title: (e.yearly ? '🎂 ' : '') + e.title, color: evColor(e), time: e.time }));
     (state.days[day]?.tasks ?? []).filter(t => !t.done).forEach(t => items.push({ day, title: t.title, color: 'c-purple' }));
   }
   return items.length ? `<div class="eyebrow coming-up">Coming up</div>${items.slice(0, 4).map(x => `<div class="list-row">
@@ -702,12 +720,12 @@ function renderCalendar() {
   while (cells.length % 7) cells.push(null);
   const today = todayISO();
   const sel = ui.calDay;
-  const selEvents = eventsOn(sel);
+  const selEvents = shownOn(sel);
 
   const upcoming = [];
   for (let i = 0; i <= 30; i++) {
     const d = addDays(today, i);
-    eventsOn(d).filter(e => !e.weekly && !e.workdays).forEach(e => upcoming.push({ ...e, on: d }));
+    shownOn(d).filter(e => !e.weekly && !e.workdays).forEach(e => upcoming.push({ ...e, on: d }));
   }
 
   return `<div class="grid cal-layout">
@@ -724,7 +742,7 @@ function renderCalendar() {
         ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="cal-dow">${d}</div>`).join('')}
         ${cells.map((d, i) => {
           if (!d) return '<span class="cal-day empty"></span>';
-          const ev = eventsOn(d);
+          const ev = shownOn(d);
           const info = dayInfo(d);
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
           return `<button class="${cls}" data-act="cal-pick" data-date="${d}"${info.photo ? ` style="--photo:url('${info.photo}')"` : ''}>
@@ -754,8 +772,8 @@ function renderCalendar() {
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
             <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}</span>
-            <button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
-            <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>
+            ${e.holiday ? '<span class="muted small">holiday</span>' : `<button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
+            <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>`}
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
