@@ -440,14 +440,18 @@ h2.eyebrow { font-size: 11.5px; }
 /* streak icons: a cherry flower for days, a dumbbell for the gym */
 :root { --petal: #eaa0b8; --petal-line: #b4506f; }
 [data-theme="dark"] { --petal: #d9809f; --petal-line: #ffc9d9; }
-.petal, .bb rect { fill: transparent; stroke: currentColor; stroke-width: 1; }
+.petal { fill: transparent; stroke: currentColor; stroke-width: 1; }
+.bb rect { fill: var(--card); stroke: currentColor; stroke-width: .9; }
+.bb .bar { stroke-width: 2; }
+.bb .shine { stroke: none; }
 .stamen { stroke: currentColor; stroke-width: .9; }
 .heart { fill: currentColor; stroke: none; }
 .lit > svg .petal { fill: var(--petal); stroke: var(--petal-line); }
 .lit > svg .stamen { stroke: var(--petal-line); }
 .lit > svg .heart { fill: var(--petal-line); }
-.lit > .bb rect { fill: var(--s1); stroke: var(--s1); }
-.lit > .bb path { stroke: var(--text); }
+.lit > .bb rect { fill: var(--text); stroke: none; }
+.lit > .bb .bar { stroke: var(--text); stroke-width: 2.4; }
+.lit > .bb .shine { stroke: color-mix(in srgb, var(--card) 60%, var(--text)); stroke-width: .9; }
 .grew > svg { animation: open 1.1s var(--ease) both; }
 @keyframes open { from { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.2) rotate(8deg); } to { transform: none; } }
 .gym-log { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 12px; }
@@ -460,8 +464,9 @@ h2.eyebrow { font-size: 11.5px; }
 .streak-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; }
 .streak-badge { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); text-decoration: none; }
 .streak-badge svg { width: 20px; height: 20px; }
-.streak-badge .bb { width: 24px; height: 16px; stroke-width: 1.5; }
-.streak-badge :is(.petal, .bb rect) { stroke-width: 1.5; }
+.streak-badge .bb { width: 30px; height: 20px; }
+.streak-badge .petal { stroke-width: 1.5; }
+.streak-badge .shine { display: none; }
 .streak-badge .stamen { display: none; }
 .streak-badge.lit { color: var(--text); font-weight: 600; }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 100; }

@@ -329,7 +329,7 @@ const FLOWER = [0, 72, 144, 216, 288].map(a => `<path class="petal" transform="r
   + '<path class="stamen" d="M0 0L-2-4.5M0 0L3-3.5M0 0L4 2M0 0L0 4.5M0 0L-4 1"/><circle class="heart" r="1.6"/>';
 const STREAK_ICON = {
   day: `<svg viewBox="-15 -15 30 30" aria-hidden="true">${FLOWER}</svg>`,
-  gym: '<svg class="bb" viewBox="0 0 30 20" aria-hidden="true"><path d="M1 10h28"/><rect x="4" y="5" width="4" height="10" rx="1.5"/><rect x="9" y="2" width="4" height="16" rx="1.5"/><rect x="17" y="2" width="4" height="16" rx="1.5"/><rect x="22" y="5" width="4" height="10" rx="1.5"/></svg>',
+  gym: `<svg class="bb" viewBox="-20 -13 40 26" aria-hidden="true"><path class="bar" d="M-18.5 0h37"/>${['', ' transform="scale(-1 1)"'].map(t => `<g${t}>${[[5.5, 8, 1.6], [7.6, 23, 4.2], [12.2, 17, 3.4], [16, 11, 2]].map(([x, h, w]) => `<rect x="${x}" y="${-h / 2}" width="${w}" height="${h}" rx="${w * .44}"/>`).join('')}<path class="shine" d="M9.7-7V7M13.9-4.5V4.5"/></g>`).join('')}</svg>`,
 };
 const dayWaiting = () => habitsOn(todayISO()).length > 0 && !habitsComplete(todayISO());
 // Both streaks in one small line on Today.
