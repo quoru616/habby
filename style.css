@@ -334,7 +334,6 @@ h2.eyebrow { font-size: 11.5px; }
 #top-squiggle { height: 22px; margin: 2px 0 6px; }
 .squiggle { display: block; overflow: visible; }
 .squiggle path, .doodle path.draw { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.squiggle .pen-start { fill: var(--teal); }
 .squiggle .pen-end { fill: var(--accent); }
 /* lines draw themselves when you open a tab, like a pen that never lifts */
 .draw { stroke-dasharray: 1; stroke-dashoffset: 0; }
@@ -434,7 +433,44 @@ h2.eyebrow { font-size: 11.5px; }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .pill { border-radius: 999px; padding: 6px 14px; font-size: 14px; }
 .streak-num { font: 500 64px/1 var(--serif); }
-.streak .squiggle { margin-top: 10px; }
+.streak-row { align-items: center; gap: 14px; }
+/* the streak drawings: a cherry branch for days, a barbell for the gym */
+:root { --petal: #eaa0b8; --petal-line: #b4506f; }
+[data-theme="dark"] { --petal: #d9809f; --petal-line: #ffc9d9; }
+.branch, .barbell { display: block; width: 100%; max-width: 330px; height: auto; margin: 10px auto 0; overflow: visible; }
+.wood { stroke: var(--text); stroke-width: 2.2; }
+.petal { fill: var(--petal); stroke: var(--petal-line); stroke-width: 1; }
+.stamen { stroke: var(--petal-line); stroke-width: .9; }
+.heart { fill: var(--petal-line); stroke: none; }
+.bud { fill: var(--card); stroke: var(--muted); stroke-width: 1.4; }
+.bud.next { fill: var(--petal); stroke: var(--petal-line); transform-origin: 0 3px; animation: bud 2.4s ease-in-out infinite; }
+.flower.grew { animation: open 1.1s var(--ease) both; }
+.fall { stroke: none; animation: fall 6s ease-in infinite both; }
+.plate { stroke: var(--card); stroke-width: 1; fill: var(--s1); }
+.plate.p1 { fill: var(--s2); } .plate.p2 { fill: var(--s4); }
+.plate.grew { animation: load .7s var(--ease) both; }
+@keyframes bud { 50% { transform: scale(1.25); } }
+@keyframes open { from { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.2) rotate(8deg); } to { transform: none; } }
+@keyframes fall { 0% { opacity: 0; transform: none; } 15% { opacity: .9; } 100% { opacity: 0; transform: translate(-14px, 26px); } }
+@keyframes load { from { opacity: 0; transform: translateX(var(--from)); } to { opacity: 1; transform: none; } }
+.gym-log { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 12px; }
+.gym-log > span { margin-right: 6px; }
+.gym-log a { padding: 6px 4px; } /* bigger than it looks, for a finger */
+.gym-log a::before { content: ""; display: block; width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.gym-log a.on::before { background: var(--s1); border-color: var(--s1); }
+.gym-log a.next::before { border-style: dashed; border-color: var(--s1); }
+.streak-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; }
+.streak-badge { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); text-decoration: none; }
+.streak-badge svg { width: 20px; height: 20px; }
+.streak-badge .bb { width: 24px; height: 16px; stroke-width: 1.5; }
+.streak-badge .petal, .streak-badge .bb rect { fill: transparent; stroke: currentColor; stroke-width: 1.5; }
+.streak-badge .stamen { display: none; }
+.streak-badge .heart { fill: currentColor; }
+.streak-badge.lit { color: var(--text); font-weight: 600; }
+.streak-badge.lit .petal { fill: var(--petal); stroke: var(--petal-line); }
+.streak-badge.lit .heart { fill: var(--petal-line); }
+.streak-badge.lit .bb rect { fill: var(--s1); stroke: var(--s1); }
+.streak-badge.grew svg { animation: open 1.1s var(--ease) both; }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
 
 /* ---------- greeting flourish ---------- */

@@ -220,6 +220,25 @@ function streak() {
   return n;
 }
 
+// Gym streak: sessions in a row, not days. A session is anything named exactly "Gym": a calendar item, a habit or a task,
+// ticked in any of those places. Rest days (and days removed with ×) are skipped; a planned session left unticked ends the run.
+function gymSessions() {
+  const isGym = x => norm(x.title) === 'gym', habits = state.habits.filter(isGym), today = todayISO();
+  const days = [...state.events.filter(isGym).map(e => e.date), ...Object.keys(state.habitLog), ...Object.keys(state.days)].sort();
+  const list = [];
+  let run = 0, best = 0, known = habits.length > 0 || state.events.some(isGym), waiting = false;
+  for (let d = days[0]; d && d <= today; d = addDays(d, 1)) {
+    const ev = eventsOn(d).filter(isGym);
+    const done = ev.some(e => evDone(d, e.id)) || habits.some(h => habitDone(d, h.id)) || !!state.days[d]?.tasks.some(t => isGym(t) && t.done);
+    if (!done && !ev.length && !habits.some(h => habitOn(h, d))) continue;
+    if (!done && d === today) { waiting = true; continue; } // still time to go
+    run = done ? run + 1 : 0;
+    best = Math.max(best, run);
+    if (best) list.push({ date: d, done }); // nothing before the first session counts as missed
+  }
+  return { known: known || best > 0, run, best, list, waiting };
+}
+
 // How an event shows on a day, or null. Yearly: birthdays. Weekly: classes, gym. Workdays: Mon–Fri, and with
 // `alt` one of those days each week is different (e.g. online study); that day moves one workday later every week.
 const DAY = 864e5;
@@ -292,28 +311,62 @@ function dateTag(d) {
 const cardHead = (title, right = '') => `<div class="card-head"><h2 class="eyebrow">${title}</h2>${right}</div>`;
 
 // ---------- hand-drawn lines (the pen never leaves the paper) ----------
-// A looping line like handwriting: a trochoid curve.
-function loopPath(w, h, loops) {
-  const T = loops * 2 * Math.PI, b = h * 0.38, a = (w - 2 * b) / T, pts = [];
-  for (let i = 0; i <= loops * 28; i++) {
-    const t = i / (loops * 28) * T;
-    pts.push(`${(a * t - b * Math.sin(t) + b).toFixed(1)} ${(h / 2 + b * Math.cos(t) * 0.9).toFixed(1)}`);
-  }
-  return 'M' + pts.join(' L');
-}
-function squiggle(w = 150, h = 26, loops = 4) {
-  return `<svg class="squiggle" viewBox="-6 -4 ${w + 12} ${h + 8}" style="width:${w}px;height:${h}px" aria-hidden="true">
-    <path class="draw" pathLength="1" d="${loopPath(w, h, loops)}"/>
-    <circle class="pen-start" cx="0" cy="${h / 2 + h * 0.38 * 0.9}" r="3"/>
-    <circle class="pen-end" cx="${w}" cy="${h / 2 + h * 0.38 * 0.9}" r="3.5"/>
-  </svg>`;
-}
 // A signature-like flourish: one loop, then a long easy tail.
 function flourish(w = 170, h = 34) {
   return `<svg class="squiggle" viewBox="-4 -4 ${w + 8} ${h + 8}" style="width:${w}px;height:${h}px" aria-hidden="true">
     <path class="draw" pathLength="1" d="M2 26c10 2 22-2 28-10s4-14-2-14-8 10-2 18 18 10 34 6 30-12 48-12 30 8 46 4"/>
     <circle class="pen-end" cx="154" cy="18" r="3.5"/>
   </svg>`;
+}
+// The day streak is a cherry branch (the app's icon): every day in a row opens one more flower, seven make it full bloom.
+// While today is unfinished the next bud is pink and waits. The gym streak is a barbell: every session adds a pair of plates.
+const streakSeen = {}; // last drawn number per drawing, so only a new flower or plate moves
+function grew(key, n) {
+  const was = streakSeen[key];
+  streakSeen[key] = n;
+  return n > (was ?? n);
+}
+const FLOWER = [0, 72, 144, 216, 288].map(a => `<path class="petal" transform="rotate(${a})" d="M0 0C-5-3-7.5-9-3-14L0-11.8 3-14C7.5-9 5-3 0 0z"/>`).join('')
+  + '<path class="stamen" d="M0 0L-2-4.5M0 0L3-3.5M0 0L4 2M0 0L0 4.5M0 0L-4 1"/><circle class="heart" r="1.6"/>';
+function branch(n, waiting) {
+  const spots = [[52, 52, -20], [80, 82, 15], [98, 34, 8], [130, 66, -12], [146, 20, 25], [182, 50, 4], [206, 12, -16]]; // x, y, tilt
+  const isNew = grew('branch', n);
+  return `<svg class="branch" viewBox="0 0 224 100" aria-hidden="true">
+    <path class="wood draw" pathLength="1" d="M4 92C26 88 40 78 58 71S52 58 52 52C52 60 54 68 62 70S78 74 80 82C78 74 82 66 92 62S98 44 98 34C98 46 98 56 108 57S128 58 130 66C128 58 134 50 144 45S148 30 146 20C148 32 150 42 158 40S180 42 182 50C180 40 186 32 192 26S203 18 206 12"/>
+    ${spots.map(([x, y, a], i) => `<g transform="translate(${x} ${y}) rotate(${a})">${i < n
+      ? `<g class="flower${isNew && i === Math.min(n, 7) - 1 ? ' grew' : ''}">${FLOWER}</g>`
+      : `<path class="bud${i === n && waiting ? ' next' : ''}" d="M0 3C-5 1-4.5-5 0-8 4.5-5 5 1 0 3z"/>`}</g>`).join('')}
+    ${n >= 7 ? [[70, 20], [120, 92], [168, 78]].map(([x, y], i) => `<path class="petal fall" style="animation-delay:${i * 1.3}s" d="M${x} ${y}c-5-1-7-5-4-8 5 0 7 4 4 8z"/>`).join('') : ''}
+  </svg>`;
+}
+function barbell(n) {
+  const isNew = grew('barbell', n), k = Math.min(n, 6), H = [48, 48, 40, 40, 30, 30];
+  const plate = (i, side) => `<rect class="plate p${i >> 1}${isNew && i === k - 1 ? ' grew' : ''}" style="--from:${side * 26}px" x="${112 + side * (46 + i * 9) - 3.5}" y="${32 - H[i] / 2}" width="7" height="${H[i]}" rx="3"/>`;
+  return `<svg class="barbell" viewBox="0 0 224 64" aria-hidden="true">
+    <path class="wood draw" pathLength="1" d="M8 32.5C40 31 60 33 112 32S190 31.5 216 32"/><path class="wood" d="M70 25v14M154 25v14"/>
+    ${Array.from({ length: k }, (_, i) => plate(i, -1) + plate(i, 1)).join('')}
+  </svg>`;
+}
+// Both streaks in one small line on Today: coloured once today's part is done, only an outline while it waits.
+function streakBadges() {
+  const d = todayISO(), s = streak(), g = gymSessions(), wait = habitsOn(d).length > 0 && !habitsComplete(d);
+  streakSeen.branch ??= s; streakSeen.barbell ??= g.run; // ticked here first: the drawings still grow when Habits is opened
+  const badge = (key, n, waiting, svg, text) => n ? `<a class="streak-badge${waiting ? '' : ' lit'}${grew(key, n) ? ' grew' : ''}" href="#habits" title="${waiting ? 'Waiting for today' : 'Kept going'}">${svg}${text}</a>` : '';
+  return badge('b-day', s, wait, `<svg viewBox="-15 -15 30 30" aria-hidden="true">${FLOWER}</svg>`, `${s} ${s === 1 ? 'day' : 'days'}`)
+    + badge('b-gym', g.run, g.waiting, '<svg class="bb" viewBox="0 0 30 20" aria-hidden="true"><path d="M1 10h28"/><rect x="4" y="5" width="4" height="10" rx="1.5"/><rect x="9" y="2" width="4" height="16" rx="1.5"/><rect x="17" y="2" width="4" height="16" rx="1.5"/><rect x="22" y="5" width="4" height="10" rx="1.5"/></svg>', `${g.run} gym`);
+}
+function gymCard() {
+  const g = gymSessions();
+  if (!g.known) return '';
+  return `<section class="card streak">
+    ${cardHead('Gym', g.best > g.run ? `<span class="muted small">Best: ${g.best}</span>` : '')}
+    <div class="row streak-row">
+      <span class="streak-num">${g.run}</span>
+      <span class="muted">${g.run === 1 ? 'session' : 'sessions'} in a row<br><span class="small">Rest days don't count. Missing a planned one starts it over.</span></span>
+    </div>
+    ${barbell(g.run)}
+    ${g.list.length || g.waiting ? `<div class="gym-log"><span class="muted small">Last sessions</span>${g.list.slice(-7).map(x => `<a class="${x.done ? 'on' : ''}" href="#calendar" data-act="cal-pick" data-date="${x.date}" title="${short(x.date)}: ${x.done ? 'done' : 'missed. Open the day to tick it'}" aria-label="${short(x.date)}: ${x.done ? 'done' : 'missed'}"></a>`).join('')}${g.waiting ? `<a class="next" href="#calendar" data-act="cal-pick" data-date="${todayISO()}" title="Today" aria-label="Today: not ticked yet"></a>` : ''}</div>` : ''}
+  </section>`;
 }
 // Hand-drawn circle, a little uneven, for marking today in the calendar.
 const handCircle = () => `<svg class="hand-circle" viewBox="0 0 44 38" aria-hidden="true"><path class="draw" pathLength="1" d="M25 5C12 3 3 11 4 20s12 15 22 13 15-11 13-19S27 3 15 8"/></svg>`;
@@ -495,14 +548,14 @@ function goalsMiniCard() {
 
 function habitsMiniCard(d) {
   const list = habitsOn(d), done = list.filter(h => habitDone(d, h.id)).length;
-  const s = streak();
+  const streaks = streakBadges();
   return `<section class="card">
     ${cardHead('Habits', `<a class="link" href="#habits">Open ${ICON.arrow}</a>`)}
     ${list.length ? `<div class="pills">${list.map(h => `
         <button class="pill ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
-          <span class="habit-fill"></span><span>${esc(h.title)}</span></button>`).join('')}</div>
-      <div class="muted small" style="margin-top:12px">${done} of ${list.length} done${s ? ` · ${s} day streak` : ''}</div>`
+          <span class="habit-fill"></span><span>${esc(h.title)}</span></button>`).join('')}</div>`
       : `<div class="empty">${state.habits.length ? 'No habits planned for this day.' : 'No habits yet. <a href="#habits">Add your daily routine</a>.'}</div>`}
+    ${list.length || streaks ? `<div class="muted small streak-line">${list.length ? `<span>${done} of ${list.length} done</span>` : ''}${streaks}</div>` : ''}
   </section>`;
 }
 
@@ -594,12 +647,13 @@ function renderHabits() {
     <div class="stack">
       <section class="card streak">
         ${cardHead('Streak')}
-        <div class="row" style="align-items:flex-end;gap:14px">
+        <div class="row streak-row">
           <span class="streak-num">${s}</span>
-          <span class="muted" style="padding-bottom:10px">${s === 1 ? 'day' : 'days'} with every habit done<br><span class="small">One missed day is fine. Two in a row ends it.</span></span>
+          <span class="muted">${s === 1 ? 'day' : 'days'} with every habit done<br><span class="small">One missed day is fine. Two in a row ends it.</span></span>
         </div>
-        ${squiggle(180, 24, 5)}
+        ${branch(s, habitsOn(today).length > 0 && !habitsComplete(today))}
       </section>
+      ${gymCard()}
     </div>
   </div>
   ${habitGraph()}`;
