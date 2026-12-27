@@ -50,7 +50,9 @@ export function dashboardMessages(data, date, time, force = '') {
   const out = [];
   const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
-  const habits = (data.habits ?? []).filter(h => !h.days?.length || h.days.includes(dow(date)));
+  // a paused day (holiday, illness: pauses = [{ from, to }], set on Habits) asks about nothing
+  const paused = data.pauses?.some(p => p.from <= date && date <= p.to);
+  const habits = paused ? [] : (data.habits ?? []).filter(h => !h.days?.length || h.days.includes(dow(date)));
   const doneHabits = data.habitLog?.[date]?.done ?? [];
   const events = eventsOn(data, date);
 
@@ -76,11 +78,11 @@ export function dashboardMessages(data, date, time, force = '') {
     const left = habits.filter(h => !doneHabits.includes(h.id));
     if (left.length) lines.push(`Звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}`);
     const log = data.eventLog?.[date] ?? {};
-    const missed = events.filter(e => !e.yearly && !log[e.id]?.done && !log[e.id]?.why?.trim());
+    const missed = paused ? [] : events.filter(e => !e.yearly && !log[e.id]?.done && !log[e.id]?.why?.trim());
     if (missed.length) lines.push(`Розпорядок: ${missed.map(e => '<b>' + esc(e.title) + '</b>').join(', ')}`);
     if (lines.length) lines.unshift('🌙 <b>Ще не відмічено</b>'), lines.push('Напиши «зробив …», а якщо ні, то чому, і я запишу.');
     const r = data.reviews?.[date] ?? {};
-    if (!(r.rating ?? r.mood) && !r.good?.trim()) {
+    if (!(r.rating ?? r.mood) && !r.note?.trim() && !r.good?.trim()) {
       const done = tasks.filter(t => t.done).length;
       lines.push(`${lines.length ? '\n' : ''}✍️ Час для Review. Сьогодні зроблено ${done} з ${tasks.length} задач. <a href="${SITE}#review">Відкрити Review</a>`);
     }
