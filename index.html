@@ -19,9 +19,11 @@
   <link rel="stylesheet" href="designs.css">
   <script>
     // Set the theme before the page draws, so it does not flash.
-    document.documentElement.dataset.theme = localStorage.getItem('theme') ||
-      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.dataset.design = localStorage.getItem('habby-design') || 'paper';
+    const look = localStorage.getItem('habby-design') || 'paper', hour = new Date().getHours();
+    document.documentElement.dataset.look = look;
+    document.documentElement.dataset.design = look === 'sky' || look === 'ink' ? 'paper' : look; // these two sit on Paper
+    document.documentElement.dataset.theme = look === 'ink' ? 'dark' : look === 'sky' ? (hour < 5 || hour >= 17 ? 'dark' : 'light') :
+      localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   </script>
 </head>
 <body>
@@ -48,6 +50,10 @@
         <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Review</span>
       </a>
+      <button class="tab" data-tab="more" data-act="more" aria-haspopup="menu">
+        <svg viewBox="0 0 24 24"><path d="M5.5 12v.01M12 12v.01M18.5 12v.01" stroke-width="2.6"/></svg>
+        <span>More</span>
+      </button>
     </nav>
   </aside>
 
@@ -55,7 +61,7 @@
     <header class="top">
       <div>
         <div class="eyebrow" id="top-hello"></div>
-        <h1 class="greeting" id="greeting"></h1>
+        <div class="ttl"><h1 class="greeting" id="greeting"></h1><span id="top-sketch"></span></div>
         <div id="top-squiggle"></div>
         <div class="muted small" id="top-sub"></div>
       </div>
@@ -76,6 +82,7 @@
         <input type="file" id="import-file" accept=".json,application/json" hidden>
         <input type="file" id="goal-file" accept="image/*" hidden>
         <input type="file" id="day-file" accept="image/*" hidden>
+        <input type="file" id="board-file" accept="image/*" hidden>
       </div>
     </header>
     <main id="page"></main>

@@ -3,6 +3,8 @@
 const Design = (() => {
   const root = document.documentElement;
   const LIST = [
+    { id: 'sky', name: 'Sky', a: '#58a9f7', b: '#ffe27a' },
+    { id: 'ink', name: 'Ink night', a: '#15225c', b: '#ffd76a' },
     { id: 'paper', name: 'Paper', a: '#faf9f5', b: '#3451b2' },
     { id: 'scribble', name: 'Scribble', a: '#1b2fa0', b: '#f9dc6b' },
     { id: 'bloom', name: 'Bloom', a: '#bccbff', b: '#ff9cc2' },
@@ -52,18 +54,50 @@ const Design = (() => {
   }
 
   // the parts that live outside the page content: the big scribble in the corner and the phone's status bar colour
+  // Sky and Ink night are Paper with other colours, and choose light or dark themselves (the same rule is in index.html, for the first paint)
+  const onPaper = id => id === 'sky' || id === 'ink';
+  const SKY = { morning: '#8fc2f5', day: '#58a9f7', evening: '#3c49a8', night: '#0e1748' };
+  const timeOf = h => h < 5 ? 'night' : h < 10.5 ? 'morning' : h < 17 ? 'day' : h < 21 ? 'evening' : 'night';
+
+  // the Sky look: colours, sun and moon follow the clock. Called every minute, so it only moves what is there.
+  function sky(now = new Date()) {
+    if (root.dataset.look !== 'sky') return;
+    if (!document.querySelector('.sky')) document.body.insertAdjacentHTML('afterbegin', `<div class="sky" aria-hidden="true">
+    <div class="sun"></div>
+    <svg class="stars-svg" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMin slice">${Array.from({ length: 46 }, (_, i) => `<circle cx="${400 + (i * 197.3) % 600}" cy="${(i * 71.7) % 190}" r="${.7 + i % 3 * .45}"/>`).join('')}</svg>
+    <svg class="cloud c1" viewBox="0 0 160 60"><path d="M12 48c-14-4-8-22 8-20 2-16 28-20 36-6 10-14 36-10 36 8 16-6 30 2 26 14-2 6-10 6-16 6z"/></svg>
+    <svg class="cloud c2" viewBox="0 0 160 60"><path d="M12 48c-14-4-8-22 8-20 2-16 28-20 36-6 10-14 36-10 36 8 16-6 30 2 26 14-2 6-10 6-16 6z"/></svg>
+    <svg class="hills" viewBox="0 0 1400 220" preserveAspectRatio="none">
+      <path class="far" d="M0 120C90 96 140 40 220 44s110 62 190 54S560 12 650 20s120 76 210 72 150-66 240-58 160 70 300 40V220H0z"/>
+      <path class="mid" d="M0 160c110-10 170-62 290-52s180 58 300 44 200-70 330-58 210 66 480 22V220H0z"/>
+      <path class="near" d="M0 196c190-46 330-36 520-14s420 8 560-18 220-16 320 4V220H0z"/>
+      <path class="ground" d="M0 212c240-22 420 4 700-6s480-14 700 2V220H0z"/>
+      <path class="pen" vector-effect="non-scaling-stroke" d="M0 160c110-10 170-62 290-52s180 58 300 44 200-70 330-58 210 66 480 22"/>
+    </svg></div>`);
+    const h = now.getHours() + now.getMinutes() / 60, time = timeOf(h), k = Math.min(1, Math.max(0, (h - 5) / 16)); // 05:00 to 21:00 is one walk across the sky
+    root.dataset.time = time;
+    root.dataset.theme = time === 'evening' || time === 'night' ? 'dark' : 'light';
+    root.style.setProperty('--sun-x', (time === 'night' ? 74 : 52 + 38 * k) + '%');
+    root.style.setProperty('--sun-y', (time === 'night' ? 16 : 74 - 64 * Math.sin(Math.PI * k)) + '%');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = SKY[time]; });
+  }
   function apply() {
+    if (root.dataset.look === 'ink') root.dataset.theme = 'dark';
+    if (root.dataset.look !== 'sky') document.querySelector('.sky')?.remove();
     document.querySelector('.bg-scrib')?.remove();
     if (root.dataset.design === 'scribble') document.body.insertAdjacentHTML('beforeend', `<svg class="bg-scrib" viewBox="0 0 200 200" aria-hidden="true"><path d="${ball(100, 100, 92, 9, 40)}" fill="none" stroke="var(--accent)" stroke-width="7"/></svg>`);
-    const bg = { bloom: ['#bccbff', '#1d1a2e'], blue: ['#2337c6', '#0d1035'], scribble: ['#f6f5f2', '#14162a'] }[root.dataset.design] ?? ['#faf9f5', '#1f1e1c'];
+    const bg = { bloom: ['#bccbff', '#1d1a2e'], blue: ['#2337c6', '#0d1035'], scribble: ['#f6f5f2', '#14162a'], ink: ['#15225c', '#15225c'] }[root.dataset.look] ?? ['#faf9f5', '#1f1e1c'];
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = bg[root.dataset.theme === 'dark' ? 1 : 0]; });
+    sky();
   }
   function set(id) {
-    root.dataset.design = id;
+    root.dataset.look = id;
+    root.dataset.design = onPaper(id) ? 'paper' : id;
+    root.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     localStorage.setItem('habby-design', id);
     apply();
   }
-  if (!LIST.some(l => l.id === root.dataset.design)) root.dataset.design = 'paper';
+  if (!LIST.some(l => l.id === root.dataset.look)) root.dataset.look = root.dataset.design = 'paper';
   apply();
-  return { LIST, set, apply, mark, buddy: (mood, cls) => buddy(root.dataset.design, mood, cls), get id() { return root.dataset.design; }, get fancy() { return root.dataset.design !== 'paper'; } };
+  return { LIST, set, apply, sky, mark, buddy: (mood, cls) => buddy(root.dataset.design, mood, cls), get id() { return root.dataset.look; }, get fancy() { return root.dataset.design !== 'paper'; } };
 })();
