@@ -71,6 +71,8 @@ const ui = {
   goalAdd: null,            // which goal section has its "add" form open
   whyFor: null,             // which undone item on Review has its "Why not?" field open
   editEv: null,             // which calendar item is being edited
+  stepFor: null,            // which goal has its "next step" box open
+  year: null,               // the year shown in "The year in stars" (null = this one)
   pauseAdd: false,          // the pause form on Habits is open
 };
 // A page left open overnight moves on to the new day; a date you picked yourself stays.
@@ -442,7 +444,7 @@ function renderTop() {
   document.getElementById('top-hello').textContent = '';
   document.getElementById('greeting').textContent = `${hello}, ${name}`;
   document.getElementById('top-sub').textContent = fmt(today, { weekday: 'long', day: 'numeric', month: 'long' }) +
-    (!p.total ? '' : p.done === p.total ? ' · all tasks done' : ` · ${p.total - p.done} of ${p.total} tasks left`);
+    (!p.total || Design.garden ? '' /* the garden and the week say it already */ : p.done === p.total ? ' · all tasks done' : ` · ${p.total - p.done} of ${p.total} tasks left`);
   ['avatar', 'avatar-top'].forEach(id => paintAvatar(document.getElementById(id), name, state.profile?.photo));
   const sq = document.getElementById('top-squiggle');
   if (!sq.innerHTML) sq.innerHTML = flourish();
@@ -532,6 +534,11 @@ function comingUp(d) {
     </div>`).join('')}` : '';
 }
 
+// Steps on the way to a goal: goal.steps = [{ id, title, done }]. With steps the bar shows them, without them the linked habit.
+function goalSteps(g) {
+  const all = g.steps ?? [];
+  return all.length ? { done: all.filter(s => s.done).length, plan: all.length } : null;
+}
 // A goal can lean on a habit: how many of this month's planned days it was done.
 function goalHabit(g) {
   const h = state.habits.find(h => h.id === g.habit);
@@ -552,7 +559,7 @@ function goalsMiniCard() {
   return `<section class="card t-goals">
     ${cardHead('Goals', `<a class="link" href="#goals">All goals ${ICON.arrow}</a>`)}
     ${active.length ? active.slice(0, 3).map(g => `<div class="list-row">
-        <span class="dot c-pink"></span><span class="grow">${esc(g.title)}</span>${goalTag(g)}
+        <span class="dot c-pink"></span><span class="grow">${esc(g.title)}${(s => s ? `<span class="goal-next muted small">${s.done === s.plan ? 'All steps done' : `Next: ${esc(g.steps.find(x => !x.done).title)}`}</span>` : '')(goalSteps(g))}</span>${goalTag(g)}
       </div>`).join('') : '<div class="empty">No goals yet. <a href="#goals">Add your first goal</a>.</div>'}
   </section>`;
 }
@@ -564,23 +571,54 @@ function habitsMiniCard(d) {
     ${cardHead('Habits', `<a class="link" href="#habits">Open ${ICON.arrow}</a>`)}
     ${list.length ? `<div class="pills">${list.map(h => `
         <button class="pill ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}"${d > todayISO() ? ' disabled title="You can tick it on the day"' : ''}>
-          <span class="habit-fill"></span><span data-text="${h.id}">${esc(h.title)}</span></button>`).join('')}</div>`
+          <span class="habit-fill"></span>${Design.garden ? Design.flower(state.habits.indexOf(h)) : ''}<span data-text="${h.id}">${esc(h.title)}</span></button>`).join('')}</div>`
       : `<div class="empty">${state.habits.length ? 'No habits planned for this day.' : 'No habits yet. <a href="#habits">Add your daily routine</a>.'}</div>`}
     ${list.length || streaks ? `<div class="muted small streak-line">${list.length ? `<span>${done} of ${list.length} done</span>` : ''}${streaks}</div>` : ''}
   </section>`;
 }
 
+// Everything planned for a day and what is done of it: tasks, habits, routine (calendar items that get a tick).
+function dayKinds(day) {
+  const tasks = state.days[day]?.tasks ?? [], log = state.habitLog[day], today = todayISO();
+  const rest = paused(day), routine = eventsOn(day).filter(e => !e.yearly && (!rest || evDone(day, e.id)));
+  return [
+    { done: tasks.filter(t => t.done).length, plan: tasks.length },
+    { done: habitsDoneCount(day), plan: rest ? habitsDoneCount(day) : log?.total ?? (day <= today ? habitsOn(day).length : 0) },
+    { done: routine.filter(e => evDone(day, e.id)).length, plan: routine.length },
+  ];
+}
+const mondayOf = d => addDays(d, -dow(d));
+// The week of the shown day on Today: a ring per day fills with what is done. A tap opens that day.
+function weekStrip(d) {
+  const today = todayISO(), mon = mondayOf(d);
+  return `<nav class="wstrip" aria-label="Days of this week">${Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(day => {
+    const k = dayKinds(day), plan = k.reduce((a, x) => a + x.plan, 0), done = k.reduce((a, x) => a + x.done, 0);
+    const pct = day <= today && plan ? Math.round(done / plan * 100) : 0;
+    const label = `${fmt(day)}${day <= today && plan ? `: ${done} of ${plan} done` : ''}`;
+    return `<button class="ws-day${day === d ? ' sel' : ''}${day === today ? ' today' : ''}${day > today ? ' future' : ''}" data-act="day-set" data-date="${day}" title="${label}" aria-label="${label}"${day === d ? ' aria-current="date"' : ''}>
+      <span>${WD[dow(day)]}</span>
+      <span class="ws-ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/>${pct ? `<circle class="fill" cx="22" cy="22" r="19" pathLength="100" data-anim="ws${day}" data-to="${pct}"/>` : ''}</svg><b>${parse(day).getDate()}</b></span>
+    </button>`; }).join('')}</nav>`;
+}
+// The Garden look: the top of Today is a meadow with one flower per habit of the shown day. A bud opens when its habit is ticked.
+function gardenHero(d, line) {
+  const list = habitsOn(d), done = list.filter(h => habitDone(d, h.id)).length, today = todayISO();
+  const count = !list.length ? '' : d > today ? `${list.length} to grow` : done === list.length ? 'The whole garden is in bloom' : done ? `${done} of ${list.length} in bloom` : `${list.length} ${list.length === 1 ? 'bud is' : 'buds are'} waiting`;
+  return `<section class="hero garden">
+    <a class="garden-words" href="#review" data-act="review-yesterday"><span class="hand">${esc(todayQuote())}</span>${line}</a>
+    <div class="garden-count">${count ? `<span aria-live="polite">${count}</span>` : ''}${streakBadges()}</div>
+    ${list.length ? `<div class="flowers" style="--n:${list.length}">${list.map((h, i) => {
+      const on = habitDone(d, h.id);
+      return `<button class="flower${on ? ' done' : ''}${just('h' + h.id)}" style="--hc:${h.color};--i:${i}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}" aria-pressed="${on}" title="${esc(h.title)}"${d > today ? ' disabled' : ''}>
+        ${Design.flower(state.habits.indexOf(h))}<span class="flower-name" data-text="${h.id}">${esc(h.title)}</span></button>`; }).join('')}</div>` : ''}
+  </section>`;
+}
+
 // What got done each day this week: tasks, habits and routine items, against what was planned.
 function weekDoneCard(d) {
-  const mon = addDays(d, -((parse(d).getDay() + 6) % 7)), today = todayISO();
+  const mon = mondayOf(d), today = todayISO();
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(day => {
-    const tasks = state.days[day]?.tasks ?? [], log = state.habitLog[day];
-    const rest = paused(day), routine = eventsOn(day).filter(e => !e.yearly && (!rest || evDone(day, e.id)));
-    const kinds = [
-      { done: tasks.filter(t => t.done).length, plan: tasks.length },
-      { done: habitsDoneCount(day), plan: rest ? habitsDoneCount(day) : log?.total ?? (day <= today ? habitsOn(day).length : 0) },
-      { done: routine.filter(e => evDone(day, e.id)).length, plan: routine.length },
-    ];
+    const kinds = dayKinds(day);
     return { day, kinds, done: kinds.reduce((a, k) => a + k.done, 0), plan: kinds.reduce((a, k) => a + k.plan, 0) };
   });
   const max = Math.max(1, ...days.map(x => Math.max(x.plan, x.done)));
@@ -602,20 +640,23 @@ function renderToday() {
   const d = ui.day;
   // Old reviews had a focus for tomorrow; now the next day's advice comes from Claude's notes.
   const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0].replace(/^[•\-*\s]+/, '');
+  const line = `<span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>`;
   return `
-    <a class="hero" href="#review" data-act="review-yesterday">
+    ${Design.garden ? gardenHero(d, line) : `<a class="hero" href="#review" data-act="review-yesterday">
       ${doodle()}
       <span class="eyebrow">Quote of the day</span>
       <span class="hand">${esc(todayQuote())}</span>
-      <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
-    </a>
+      ${line}
+    </a>`}
+    ${weekStrip(d)}
     <div class="today-grid">
       <div class="stack">
         ${tasksCard(d)}
-        ${scheduleCard(d)}
+        ${Design.garden ? '' : scheduleCard(d)}
       </div>
       <div class="stack">
         ${habitsMiniCard(d)}
+        ${Design.garden ? scheduleCard(d) : '' /* on a wide screen the flowers replace the habits card */}
         ${goalsMiniCard()}
       </div>
     </div>`;
@@ -641,6 +682,7 @@ function renderHabits() {
         ${list.map(h => `<div class="row">
           <button class="habit ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
             <span class="habit-fill"></span>
+            ${Design.garden ? Design.flower(state.habits.indexOf(h)) : ''}
             <span class="grow"><span data-text="${h.id}">${esc(h.title)}</span>${h.days?.length && h.days.length < 7 ? `<span class="habit-days">${daysLabel(h)}</span>` : ''}</span>
             <span class="habit-count" title="Done in the last 30 days">${(c => c.plan ? `${c.done} of ${c.plan}` : '')(habitCount(h, month))}</span>
             <span class="habit-check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
@@ -903,7 +945,7 @@ function tpUpdate(tp) {
 
 // ---------- Goals ----------
 function goalCard(g) {
-  const p = g.done ? null : goalHabit(g);
+  const p = g.done ? null : goalHabit(g), steps = goalSteps(g), bar = steps ?? p;
   return `<section class="card goal${g.photo ? ' has-photo' : ''}" data-goal="${g.id}"${g.photo ? ` style="--photo:url('${g.photo}')"` : ''}>
     <div class="row">
       <label class="check grow ${g.done ? 'done' : ''}${just('g' + g.id)}">
@@ -912,7 +954,18 @@ function goalCard(g) {
       </label>
       <button class="icon-btn" data-act="goal-menu" data-id="${g.id}" title="Rename, photo, deadline, move, delete" aria-label="Goal actions">${ICON.more}</button>
     </div>
-    ${p ? `<div class="bar"><div data-anim="goal${g.id}" data-to="${p.plan ? Math.round(p.done / p.plan * 100) : 0}"></div></div>` : '<div style="height:12px"></div>'}
+    ${bar ? `<div class="bar"><div data-anim="goal${g.id}" data-to="${bar.plan ? Math.round(bar.done / bar.plan * 100) : 0}"></div></div>` : '<div style="height:12px"></div>'}
+    ${steps ? `<ul class="subtasks goal-steps">${g.steps.map(s => `<li>
+        <label class="check grow ${s.done ? 'done' : ''}${just('p' + s.id)}">
+          <input type="checkbox" data-act="toggle-step" data-id="${g.id}" data-sub="${s.id}" ${s.done ? 'checked' : ''}>
+          <span data-text="${s.id}">${esc(s.title)}</span>
+        </label>
+        <button class="icon-btn" data-act="rename-step" data-id="${g.id}" data-sub="${s.id}" title="Rename" aria-label="Rename the step">${ICON.edit}</button>
+        <button class="icon-btn danger" data-act="delete-step" data-id="${g.id}" data-sub="${s.id}" title="Delete" aria-label="Delete the step">${ICON.del}</button>
+      </li>`).join('')}</ul>` : ''}
+    ${g.done ? '' : ui.stepFor === g.id ? `<form class="add-sub add-step" data-form="add-step" data-id="${g.id}">
+        <input type="text" name="title" placeholder="Next step, then Enter" aria-label="Next step" autocomplete="off">
+      </form>` : `<button class="link step-add" data-act="step-add" data-id="${g.id}">${ICON.plus}${steps ? 'Add a step' : 'Split into steps'}</button>`}
     ${!g.done && state.habits.length ? `<div class="goal-habit">
       <select data-act="goal-habit" data-id="${g.id}" aria-label="Habit for this goal">
         <option value="">Link a habit…</option>
@@ -1061,20 +1114,28 @@ function weekNote(d) {
 // Until 27 Dec 2026 Review asked these three; days that have answers still show them.
 const OLD_QUESTIONS = [['good', 'What went well?'], ['wrong', 'What went wrong?'], ['change', 'What would you change?']];
 
-// The stars of the last four weeks, one column per day. Tap a column to open that day.
-function moodCard(d) {
-  const days = Array.from({ length: 28 }, (_, i) => addDays(todayISO(), i - 27)).map(day => ({ day, v: rating(state.reviews[day] ?? {}) }));
-  const rated = days.filter(x => x.v);
-  if (rated.length < 3) return ''; // two days are not a picture yet
-  const avg = rated.reduce((a, x) => a + x.v, 0) / rated.length;
-  return `<section class="card mood-card">
-    ${cardHead('How the days felt', `<span class="muted small">${avg.toFixed(1)} on average, ${rated.length} days</span>`)}
-    <div class="mc-plot">
-      <span class="mc-line" style="bottom:100%"><i>5</i></span><span class="mc-line avg" style="bottom:${avg / 5 * 100}%"><i>avg</i></span>
-      ${days.map(x => { const label = `${fmt(x.day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${x.v ? x.v + ' of 5' : 'not rated'}`;
-        return `<button class="mc-col${x.day === d ? ' sel' : ''}" data-act="rday-set" data-date="${x.day}" title="${label}" aria-label="${label}">${x.v ? `<i style="height:${x.v / 5 * 100}%"></i>` : ''}</button>`; }).join('')}
-    </div>
-    <div class="mc-days muted"><span>${short(days[0].day)}</span><span>${short(days[13].day)}</span><span>Today</span></div>
+// The stars of a whole year: a row per month, a square per day, its colour = its stars. Tap a square to open that day.
+function yearCard(d) {
+  const today = todayISO(), rated = Object.keys(state.reviews).filter(k => rating(state.reviews[k])).sort(), years = rated.map(k => +k.slice(0, 4));
+  if (!years.length) return '';
+  const now = +today.slice(0, 4), first = Math.min(now, ...years), y = Math.min(now, Math.max(first, ui.year ?? now));
+  let sum = 0, n = 0;
+  const from = y === years[0] ? +rated[0].slice(5, 7) - 1 : 0; // the first year starts with its first star, not with empty months
+  const rows = Array.from({ length: 12 - from }, (_, k) => {
+    const m = k + from, days = new Date(y, m + 1, 0).getDate();
+    return `<span class="yr-m">${fmt(`${y}-${pad(m + 1)}-01`, { month: 'short' })}</span>` + Array.from({ length: days }, (_, i) => {
+      const day = `${y}-${pad(m + 1)}-${pad(i + 1)}`, col = `grid-column:${i + 2}`;
+      if (day > today) return `<i class="yr-d future" style="${col}"></i>`;
+      const v = rating(state.reviews[day] ?? {}), label = `${fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${v ? v + ' of 5' : 'not rated'}`;
+      if (v) { sum += v; n++; }
+      return `<button class="yr-d${v ? ' m' + Math.max(1, Math.round(v)) : ''}${day === d ? ' sel' : ''}" style="${col}" data-act="rday-set" data-date="${day}" title="${label}" aria-label="${label}"></button>`;
+    }).join('');
+  }).join('');
+  const step = (to, icon, label) => `<button class="icon-btn" data-act="year-step" data-year="${to}" aria-label="${label}"${to < first || to > now ? ' disabled' : ''}>${icon}</button>`;
+  return `<section class="card year-card">
+    ${cardHead(`${y} in stars`, `<div class="row"><span class="muted small">${n ? `${(sum / n).toFixed(1)} on average, ${n} ${n === 1 ? 'day' : 'days'}` : 'No stars yet'}</span>${first < now ? step(y - 1, ICON.prev, 'Previous year') + step(y + 1, ICON.next, 'Next year') : ''}</div>`)}
+    <div class="yr">${rows}</div>
+    <div class="glegend">1 star ${[1, 2, 3, 4, 5].map(k => `<i class="yr-d m${k}"></i>`).join('')} 5 stars</div>
   </section>`;
 }
 
@@ -1128,9 +1189,9 @@ function renderReview() {
       </section>` : ''}
       ${weekNote(d)}
       ${weekDoneCard(d)}
-      ${moodCard(d)}
     </div>
-  </div>`;
+  </div>
+  ${yearCard(d)}`;
 }
 
 // ---------- render ----------
@@ -1276,6 +1337,7 @@ const actions = {
   'pf-pick'() { document.getElementById('pf-file').click(); },
   'pf-remove'() { ui.pfPhoto = ''; paintProfilePreview(); },
 
+  'day-set'(el) { ui.day = el.dataset.date; render(); },
   day(el) { ui.day = +el.dataset.step ? addDays(ui.day, +el.dataset.step) : todayISO(); render(); },
   rday(el) { ui.reviewDay = +el.dataset.step ? addDays(ui.reviewDay, +el.dataset.step) : todayISO(); render(); },
   // The focus card opens yesterday's review, where the focus was written.
@@ -1480,6 +1542,18 @@ const actions = {
     state.notes = state.notes.filter(n => n.id !== el.dataset.id);
     commit();
   },
+  'step-add'(el) { ui.stepFor = el.dataset.id; render(); document.querySelector('.add-step input')?.focus(); },
+  'toggle-step'(el) {
+    const s = state.goals.find(g => g.id === el.dataset.id).steps.find(s => s.id === el.dataset.sub);
+    s.done = !s.done; ui.just = 'p' + s.id; commit();
+  },
+  'rename-step'(el) { const { id, sub } = el.dataset; editText(sub, 'title', () => state.goals.find(g => g.id === id)?.steps.find(s => s.id === sub)); },
+  'delete-step'(el) {
+    const g = state.goals.find(g => g.id === el.dataset.id);
+    g.steps = g.steps.filter(s => s.id !== el.dataset.sub);
+    commit();
+  },
+  'year-step'(el) { ui.year = +el.dataset.year; render(); },
   'goal-photo'(el) {
     ui.photoGoal = el.dataset.id;
     // the crop frame takes the banner's shape on this screen (photo cards are 190px tall)
@@ -1792,6 +1866,10 @@ const forms = {
     t.subtasks.push({ id: uid(), title: v, done: false });
     t.done = false;
   },
+  'add-step'(f) {
+    const v = f.title.value.trim(), g = state.goals.find(g => g.id === f.dataset.id);
+    if (v && g) (g.steps ??= []).push({ id: uid(), title: v, done: false });
+  },
   'add-event'(f) {
     const v = f.title.value.trim();
     if (v) state.events.push({ id: uid(), date: ui.calDay, time: f.time.value || null, title: v, ...kindFlags(f.kind.value) });
@@ -1844,7 +1922,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   closeHabitMenu();
   document.querySelectorAll('.tp.open, .dp.open').forEach(x => x.classList.remove('open'));
-  if (e.target.closest?.('.add-sub')) { ui.subFor = null; render(); }
+  if (e.target.closest?.('.add-sub')) { ui.subFor = ui.stepFor = null; render(); }
 });
 document.addEventListener('submit', e => {
   const f = e.target;
@@ -1872,7 +1950,7 @@ function findAll(text) {
   for (const e of state.events) add('Calendar', 'calendar', e.date, e.title, e.alt?.title);
   for (const n of state.notes ?? []) add('Note', 'inbox', n.created, n.text);
   for (const n of state.inbox ?? []) add('Inbox', 'inbox', n.created, n.text);
-  for (const g of state.goals) add('Goal', 'goals', g.deadline ?? g.created, g.title);
+  for (const g of state.goals) add('Goal', 'goals', g.deadline ?? g.created, g.title, ...(g.steps ?? []).map(s => s.title));
   for (const h of state.habits) add('Habit', 'habits', '', h.title);
   return out.sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999'));
 }

@@ -19,8 +19,9 @@
   <link rel="stylesheet" href="designs.css">
   <script>
     // Set the theme before the page draws, so it does not flash.
-    const look = localStorage.getItem('habby-design') || 'paper', hour = new Date().getHours();
+    const saved = localStorage.getItem('habby-design') || 'paper', look = saved === 'garden' ? 'sky' : saved, hour = new Date().getHours();
     document.documentElement.dataset.look = look;
+    document.documentElement.toggleAttribute('data-garden', saved === 'garden'); // Garden is Sky with a meadow of habits
     document.documentElement.dataset.design = look === 'sky' || look === 'ink' ? 'paper' : look; // these two sit on Paper
     document.documentElement.dataset.theme = look === 'ink' ? 'dark' : look === 'sky' ? (hour < 5 || hour >= 17 ? 'dark' : 'light') :
       localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
