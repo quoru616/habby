@@ -19,9 +19,11 @@
   <link rel="stylesheet" href="designs.css">
   <script>
     // Set the theme before the page draws, so it does not flash.
-    document.documentElement.dataset.theme = localStorage.getItem('theme') ||
-      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.dataset.design = localStorage.getItem('habby-design') || 'paper';
+    const look = localStorage.getItem('habby-design') || 'paper', hour = new Date().getHours();
+    document.documentElement.dataset.look = look;
+    document.documentElement.dataset.design = look === 'sky' || look === 'ink' ? 'paper' : look; // these two sit on Paper
+    document.documentElement.dataset.theme = look === 'ink' ? 'dark' : look === 'sky' ? (hour < 5 || hour >= 17 ? 'dark' : 'light') :
+      localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   </script>
 </head>
 <body>

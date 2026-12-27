@@ -76,6 +76,7 @@ const ui = {
 // A page left open overnight moves on to the new day; a date you picked yourself stays.
 let shown = { day: todayISO(), review: reviewISO() };
 function rollDay() {
+  Design.sky();
   const now = { day: todayISO(), review: reviewISO() };
   if (now.day === shown.day && now.review === shown.review) return;
   if (ui.reviewDay === shown.review && document.activeElement?.tagName !== 'TEXTAREA') ui.reviewDay = now.review;

@@ -128,6 +128,79 @@ html[data-design="blue"]:not([data-design="paper"]) .hero { background: transpar
 }
 @media (prefers-reduced-motion: reduce) { .m-body, .m-wave, .m-eye { animation: none; } }
 
+/* ---- Sky and Ink night: they sit on Paper (data-design stays "paper", data-look names them) ----
+   Both pick light or dark themselves, so the light/dark buttons are hidden. */
+:is([data-look="ink"], [data-look="sky"]) [data-act="theme"] { display: none; }
+/* shared: real headings, habits that show their colour before they are done */
+html:is([data-look="ink"], [data-look="sky"]) { --radius: 18px; }
+html:is([data-look="ink"], [data-look="sky"]) h2.eyebrow { font: 500 20px/1.2 var(--serif); letter-spacing: 0; text-transform: none; color: var(--text); }
+html:is([data-look="ink"], [data-look="sky"]) .hero { padding: 30px 34px 32px; }
+html:is([data-look="ink"], [data-look="sky"]) .hero .hand { font-size: clamp(32px, 4.4vw, 56px); }
+html:is([data-look="ink"], [data-look="sky"]) .hero .eyebrow { display: none; }
+@media (min-width: 761px) { html:is([data-look="ink"], [data-look="sky"]) .doodle { width: 250px; } }
+html:is([data-look="ink"], [data-look="sky"]) .coming-up { font: 500 17px/1.2 var(--serif); letter-spacing: 0; text-transform: none; color: var(--text); }
+html:is([data-look="ink"], [data-look="sky"]) .pill { padding: 9px 17px; font-size: 15.5px; font-weight: 500; }
+html:is([data-look="ink"], [data-look="sky"]) :is(.pill, .habit) { background: color-mix(in oklab, var(--hc) var(--tint), var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--hc) 75%, var(--text)); }
+html:is([data-look="ink"], [data-look="sky"]) :is(.pill, .habit).done { box-shadow: none; }
+html:is([data-look="ink"], [data-look="sky"]) .pill.done > span:last-child::before { content: "✓ "; }
+html:is([data-look="ink"], [data-look="sky"]) .tag { border-color: transparent; background: color-mix(in srgb, var(--c, var(--muted)) 18%, transparent); color: color-mix(in srgb, var(--c, var(--muted)) 60%, var(--text)); }
+html:is([data-look="ink"], [data-look="sky"]) .dot { width: 9px; height: 9px; }
+
+/* Inbox and Notes have no card of their own: without one the hills would run through the text */
+html:is([data-look="ink"], [data-look="sky"]) :is(.inbox, .notes) { background: var(--card); border-radius: var(--radius); padding: 22px; margin-bottom: 20px; }
+html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) .habit:not(.done) .habit-check { border-color: rgb(255 255 255 / .65); }
+
+/* ---- Ink night: deep ink blue, with the quote as a lit sheet of paper ---- */
+[data-look="ink"] {
+  --bg: #15225c; --card: #20307a; --text: #fbf8ee; --muted: #b9c4f2; --line: #3b4c9e; --soft: #2b3c8c;
+  --accent: #ffd76a; --accent-soft: #31418f; --tint: 42%; --blue: #8db4ff; --teal: #6fe0c4; --rose: #ff9dbd; --red: #ff8f8f; --amber: #ffd76a;
+  --s1: #9db4ff; --s2: #5fd6b8; --s3: #ffd76a; --s4: #ff9dbd; --petal: #ff9dbd; --petal-line: #ffe0ea;
+}
+[data-look="ink"] .hero { background-color: #fff6d8; color: #20307a; background-image: repeating-linear-gradient(transparent 0 39px, rgb(52 81 178 / .2) 39px 40px); --text: #20307a; }
+[data-look="ink"] .doodle .blob { fill: #ff9dbd; }
+[data-look="ink"] .card { border-color: transparent; }
+[data-look="ink"] input:is([type="text"], [type="date"], [type="time"]) { background: #15225c; }
+[data-look="ink"] .btn:not(.ghost) { background: #ffd76a; color: #15225c; }
+[data-look="ink"] .tab { color: #b9c4f2; } [data-look="ink"] .tab.active { background: #fff6d8; color: #15225c; } [data-look="ink"] .tab.active svg { color: #3451b2; }
+html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .habit) { background: color-mix(in oklab, var(--hc) 68%, var(--bg)); --hc2: color-mix(in oklab, var(--hc) 62%, #fff); }
+:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) .habit-fill { background: var(--hc2); }
+:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .habit).done { color: #10194a; }
+[data-look="ink"] .habit.done .habit-check { border-color: #10194a; }
+[data-look="ink"] .gcell.l1 { background: #3a4c9f; } [data-look="ink"] .gcell.l2 { background: #7a7f9c; } [data-look="ink"] .gcell.l3 { background: #bfae83; } [data-look="ink"] .gcell.l4 { background: #ffd76a; }
+
+/* ---- Sky: the top of every page is the sky at this hour (Design.sky sets data-time); the page takes its colours from it ---- */
+[data-look="sky"] { --tint: 22%; --text: #14264f; --muted: #52638c; --line: #d5e0f3; --soft: #e9f1fd; --card: #ffffff; --bg: #eaf3ff; --accent: #2b62d9;
+  --top: #58a9f7; --low: #d3ebff; --far: #a9cdec; --mid: #7fb89a; --near: #4f9a78; --sun: #ffe27a; --pen: #14264f; --on: #10244f; }
+[data-look="sky"] { --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+[data-look="sky"][data-time="morning"] { --bg: #fdf1f4; --line: #f0dbe3; --soft: #fbe6ec; --accent: #c43d72; --top: #8fc2f5; --low: #ffd0dc; --far: #d9b6d8; --mid: #9cbcaf; --near: #6fa58c; --sun: #fff0b0; }
+[data-look="sky"][data-theme="dark"] { --tint: 38%; --text: #fbf6ff; --muted: #c5bfe6; --on: #fff; --pen: #fff; }
+[data-look="sky"][data-time="evening"] { --bg: #2b2a63; --card: #3a3880; --line: #5350a0; --soft: #474592; --accent: #ffa3c4; --top: #3c49a8; --low: #ff9db8; --far: #8a5fae; --mid: #5b4a98; --near: #2b2a63; --sun: #ffe0a3; }
+[data-look="sky"][data-time="night"] { --bg: #14215a; --card: #213176; --line: #3b4c98; --soft: #2c3d88; --accent: #a9c4ff; --muted: #b7c3ee; --top: #0e1748; --low: #41589f; --far: #33478f; --mid: #24367a; --near: #14215a; --sun: #fdf6d6; }
+[data-look="sky"][data-theme="dark"] { --blue: #9dbcff; --teal: #7fe3ca; --rose: #ffa9c6; --red: #ffa09a; --petal: #ff9dbd; }
+[data-look="sky"] body { position: relative; }
+.sky { position: absolute; z-index: -1; inset: 0 0 auto 0; height: 430px; overflow: hidden; background: linear-gradient(var(--top), var(--low)); transition: background .6s; }
+.sun { position: absolute; left: var(--sun-x); top: var(--sun-y); width: 84px; height: 84px; margin: -10px -42px; border-radius: 50%; background: var(--sun); transition: left 1.2s var(--ease), top 1.2s var(--ease), background .6s; }
+.hills { position: absolute; inset: auto 0 0 0; width: 100%; height: 48%; stroke: none; }
+.hills .far { fill: var(--far); } .hills .mid { fill: var(--mid); } .hills .near { fill: var(--near); } .hills .ground { fill: var(--bg); }
+.hills .pen { fill: none; stroke: var(--pen); stroke-width: 2.4; opacity: .85; }
+.stars-svg { position: absolute; inset: 0; width: 100%; height: 62%; stroke: none; fill: #fff; opacity: 0; transition: opacity .6s; }
+[data-time="night"] .stars-svg { opacity: .9; }
+.cloud { position: absolute; width: 150px; height: 56px; fill: #fff; stroke: none; opacity: .85; } .c1 { left: 58%; top: 13%; } .c2 { left: 34%; top: 30%; width: 100px; }
+[data-time="night"] .cloud { opacity: .1; } [data-time="evening"] .cloud { opacity: .35; }
+[data-look="sky"] .side { background: transparent; border: 0; }
+[data-look="sky"] .tab { color: var(--on); } [data-look="sky"] .tab.active { background: var(--card); color: var(--text); } [data-look="sky"] .tab:not(.active):hover { background: rgb(255 255 255 / .2); }
+[data-look="sky"] :is(.greeting, #top-sub, .top .tool-btn) { color: var(--on); }
+[data-look="sky"] .squiggle path { stroke: var(--on); } [data-look="sky"] .squiggle .pen-end { fill: var(--sun); }
+[data-look="sky"] .hero { background: none; color: var(--on); padding: 0; min-height: 150px; }
+[data-look="sky"] .hero-focus { opacity: 1; } [data-look="sky"] .doodle { display: none; }
+[data-look="sky"] .card { border: 0; box-shadow: 0 6px 24px rgb(20 38 79 / .10); }
+[data-look="sky"] .btn:not(.ghost) { background: var(--accent); color: var(--card); }
+@media (max-width: 760px) {
+  [data-look="sky"] .side { background: var(--card); } [data-look="sky"] .tab { color: var(--muted); } [data-look="sky"] .tab.active { background: none; color: var(--accent); }
+  [data-look="sky"] .sky { height: 300px; } .sun { width: 46px; height: 46px; margin: 0 -23px; top: 76px; } .c2 { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sun, .sky { transition: none !important; } }
+
 /* ---- the palette button's menu ---- */
 .look { justify-content: flex-start; }
 .look i { width: 34px; height: 24px; flex: none; border-radius: 7px; border: 1px solid rgb(127 127 127 / .35); background: linear-gradient(90deg, var(--a) 60%, var(--b) 60%); }
