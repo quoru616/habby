@@ -19,6 +19,8 @@
 | «зробив зал», «відміть англійську» | `bun habby.js done "Gym"` |
 | «не пішов на math, бо захворів», відповідь на вечірнє «🌙 Ще не відмічено» | `bun habby.js why "Math" --text "Was sick"` (кожен пункт окремо; працює і для звичок: «не пив воду, бо забув» → `why "Drink water" --text "Forgot"`; `done` теж відмічає пункти календаря) |
 | «запиши собі: пити більше води», «порада собі …» | `bun habby.js note "Drink more water"` (Notes, під Inbox) |
+| «теніс завтра перенеси на 13:00» (один раз) | `bun habby.js move "Table tennis" --time 13:00 --date YYYY-MM-DD` |
+| «канікули до 9 січня, забери studying» (повторювана подія не йде кілька днів) | `bun habby.js skip "Studying" --date <з> --to <по включно>` |
 | «почитав 30 хв», «вчив англ 2 год» | `bun habby.js done "Read"` (час Habby більше не записує) |
 | «стоматолог 15 грудня о 15:00», «ДН мами 3 травня» | `bun habby.js event "Dentist" --date 2026-12-15 --time 15:00`; для днів народження `--yearly`, для занять щотижня (англ, зал) `--weekly` з датою першого заняття; щодня пн–пт `--workdays` (раз на тиждень інша назва: `--alt "Online studying" --alt-from <дата>`) |
 

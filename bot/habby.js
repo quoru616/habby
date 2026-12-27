@@ -16,6 +16,8 @@
 //   bun habby.js inbox                                        list what is in the Inbox
 //   bun habby.js why "Event or habit" --text "reason" [--date]  why a calendar item or habit did not happen
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
+//   bun habby.js move "Event" --time HH:MM [--date YYYY-MM-DD]   (only that day)
+//   bun habby.js skip "Event" [--date YYYY-MM-DD] [--to YYYY-MM-DD]   (repeating event off those days)
 // Dates and times are Kyiv time. Without --date: today.
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -297,6 +299,34 @@ switch (cmd) {
     console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : flags.workdays ? ', every workday' : ''}${flags.alt ? `; once a week "${flags.alt}" (from ${flags['alt-from']}, moves one workday later each week)` : ''}.`);
     break;
   }
+  case 'move': { // one day only: a repeating event skips that day and gets a one-off copy at the new time
+    if (!title || !/^\d{2}:\d{2}$/.test(flags.time || '')) fail('Usage: move "Event" --time HH:MM [--date YYYY-MM-DD]');
+    const ev = findEvent(data, date, title);
+    if (!ev) fail(`No calendar item called "${title}" on ${date}. Run "today" to see the names.`);
+    const orig = data.events.find(x => x.id === ev.id);
+    if (orig.yearly || orig.weekly || orig.workdays) {
+      (orig.skip ??= []).push(date);
+      data.events.push({ id: uid(), date, time: flags.time, title: ev.title, yearly: false, weekly: false, workdays: false });
+    } else orig.time = flags.time;
+    await save(row);
+    console.log(`Moved "${ev.title}" on ${date} from ${ev.time || 'all day'} to ${flags.time} (only that day).`);
+    break;
+  }
+  case 'skip': { // holidays: a repeating event is gone from --date to --to (both included), it stays repeating after
+    const to = typeof flags.to === 'string' ? flags.to : date;
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < date) fail('Usage: skip "Event" [--date YYYY-MM-DD] [--to YYYY-MM-DD]');
+    const n = norm(title), e = data.events.find(x => norm(x.title) === n) || data.events.find(x => norm(x.title).includes(n));
+    if (!e) fail(`No calendar item called "${title}". Run "today" to see the names.`);
+    const gone = [];
+    for (let t = Date.parse(date); t <= Date.parse(to); t += DAY) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (occurrence(e, d)) { (e.skip ??= []).push(d); gone.push(d); }
+    }
+    if (!gone.length) fail(`"${e.title}" is not on any day from ${date} to ${to}.`);
+    await save(row);
+    console.log(`Removed "${e.title}" from ${gone.length} day(s): ${gone[0]} to ${gone.at(-1)}.`);
+    break;
+  }
   case 'note': {
     if (!title) fail('Usage: note "Text"');
     (data.notes ??= []).unshift({ id: uid(), text: title, created: kyiv().date });
@@ -343,5 +373,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event');
+    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event, move, skip');
 }
