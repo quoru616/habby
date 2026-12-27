@@ -14,13 +14,12 @@ const I = Object.fromEntries(Object.entries({
   star: '<path d="M12 3l2.700 5.900 6.300.7-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.7z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 17l5-5 4 4 3-3 4 4"/>',
 }).map(([k, v]) => [k, `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
 const TABS = { today: 'Today', planner: 'Planner', habits: 'Habits', goals: 'Goals', journal: 'Journal', year: 'Year', lists: 'Lists' };
-const THEMES = { cherry: 'Cherry', cobalt: 'Cobalt', forest: 'Forest', plum: 'Plum' };
 const ui = { tab: 'today', day: todayISO(), view: 'week', by: 'mood', year: +todayISO().slice(0, 4), page: null, was: {}, just: null };
 const MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
 const PROMPTS = ["Three things I'm grateful for", 'What gave me energy this week?', 'What am I putting off, and why?', 'A letter to me in a year', 'What would make tomorrow easy?', 'Something I learned'];
 
 // ---------- what a day holds ----------
-const colorOf = x => AREAS[x.area]?.[1] ?? x.color ?? '#7d86a8';
+const colorOf = x => x.color ?? AREAS[x.area]?.[1] ?? '#7d86a8';
 const tasksOn = d => state.days[d]?.tasks ?? [];
 const goalOf = h => h.count > 1 ? h.count : 1;
 const countOf = (d, h) => habitDone(d, h.id) ? goalOf(h) : Math.min(state.habitLog[d]?.count?.[h.id] ?? 0, goalOf(h) - 1);
@@ -59,6 +58,21 @@ function tick(d, key) {
 const mondayOf = d => addDays(d, -dow(d));
 const weekDays = d => Array.from({ length: 7 }, (_, i) => addDays(mondayOf(d), i));
 
+// ---------- drawn with one line, like the pen never left the paper ----------
+const pen = (d, box, cls = '', extra = '') => `<svg class="pen ${cls}" viewBox="${box}" aria-hidden="true">${extra}<path class="draw" pathLength="1" d="${d}"/></svg>`;
+const LOOPS = pen('M4 112c30-4 44-22 58-44s10-40-6-38-14 30 6 40 46 6 64-12 20-44 2-40-10 34 14 44 50 0 64-18 12-34-2-30-2 26 16 34 30 2 18-12', '0 0 220 140', 'doodle', '<path class="blob" d="M120 22c26-6 52 10 56 36s-10 52-38 56-54-8-58-34 14-52 40-58z"/>');
+const TAIL = pen('M2 26c10 2 22-2 28-10s4-14-2-14-8 10-2 18 18 10 34 6 30-12 48-12 30 8 46 4', '-4 -4 178 42', 'tail', '<circle class="pen-end" cx="154" cy="18" r="3.5"/>');
+const CIRCLE = pen('M25 5C12 3 3 11 4 20s12 15 22 13 15-11 13-19S27 3 15 8', '0 0 44 38', 'ringed');
+const SKETCH = {
+  planner: 'M4 84C34 90 62 84 82 74A34 34 0 1 1 90 79M108 27V49L125 58', // a clock
+  habits: 'M4 66c16 0 30-14 30-34s-15-18-15 0 14 34 32 34 30-14 30-34-15-18-15 0 14 34 32 34 30-14 30-34-15-18-15 0 14 34 32 34c10 0 16-4 22-10', // the same loop again and again
+  goals: 'M4 86C34 92 60 84 88 76L108 14L128 76L75 38H141L88 76', // a star without lifting the pen
+  journal: 'M4 82C34 66 62 68 88 84C114 68 142 66 168 82V26C142 12 114 14 88 30C62 14 34 12 4 26V82M88 30V84', // an open book
+  year: 'M4 88C50 96 96 88 118 70S132 18 98 16 56 42 66 58 104 62 104 46 84 38 86 48', // a spiral
+  lists: 'M4 50l18 20 34-52c4 32 20 38 36 38s18-14 30-14 18 14 30 14 14-6 20-10', // a tick that runs on into a line
+};
+const pageTitle = k => `<div class="ttl"><h1>${k === 'year' ? 'Year in pixels' : TABS[k]}</h1>${pen(SKETCH[k], '0 0 178 96', 'sketch', '<path class="blob" d="M96 14c24-6 44 8 46 30s-10 40-34 42-42-10-44-32 10-34 32-40z"/>')}</div>`;
+
 // ---------- pieces ----------
 // A bar or ring that moves from its last value to the new one after a redraw.
 const grow = (k, v) => ` data-k="${k}" data-v="${v}" style="--v:${ui.was[k] ?? 0}"`;
@@ -69,12 +83,12 @@ const quick = (to, ph = 'Add') => `<form class="quick" data-quick="${to}">${I.pl
 const mark = it => `<span class="mark">${it.of > 1 && it.n && it.n < it.of ? it.n : I.check}</span>`;
 function row(it, d, drag = true) {
   const subs = it.kind === 'task' ? it.x.subtasks ?? [] : [], moves = drag && it.kind === 'task';
-  return `<div class="row${it.n >= it.of ? ' done' : ''}${ui.just === it.key ? ' just' : ''}" style="--c:${colorOf(it)}"${moves ? ` data-drag="${it.key}" data-from="${d}"` : ''}>
+  return `<div class="row ${it.kind}${it.n >= it.of ? ' done' : ''}${ui.just === it.key ? ' just' : ''}" style="--c:${colorOf(it)}"${moves ? ` data-drag="${it.key}" data-from="${d}"` : ''}>
     <button class="tick" data-act="tick" data-key="${it.key}" data-date="${d}" aria-pressed="${it.n >= it.of}">${mark(it)}<span class="t">${esc(it.title)}</span>${it.time ? `<time>${it.time}</time>` : ''}</button>
     <button class="more" data-act="edit" data-kind="${it.kind}" data-id="${it.id}" data-date="${d}" aria-label="Edit ${esc(it.title)}">${I.more}</button>
     ${subs.length ? `<div class="subs">${subs.map(s => `<button data-act="sub" data-id="${it.id}" data-sub="${s.id}" data-date="${d}" aria-pressed="${s.done}"><i></i>${esc(s.title)}</button>`).join('')}</div>` : ''}</div>`;
 }
-const intention = d => `<section class="card intent"><header><h2>Intention</h2></header><textarea id="intent-${d}" data-intent="${d}" rows="2" maxlength="160" placeholder="${esc(QUOTES[daysBetween(d.slice(0, 4) + '-01-01', d) % QUOTES.length])}" aria-label="Intention for the day">${esc(info(d).intent)}</textarea></section>`;
+const intention = d => `<section class="card intent"><header><h2>Intention</h2></header><textarea id="intent-${d}" data-intent="${d}" rows="2" maxlength="160" placeholder="What is this day for?" aria-label="Intention for the day">${esc(info(d).intent)}</textarea></section>`;
 const note = (d, rows = 4) => `<textarea id="note-${d}" class="lined" data-note="${d}" rows="${rows}" placeholder="What mattered today?" aria-label="Day note">${esc(state.reviews[d]?.note)}</textarea>`;
 const evBtn = (e, d) => `<button class="ev" data-act="${e.holiday ? 'none' : 'edit'}" data-kind="event" data-id="${e.id}" data-date="${d}" style="--c:${e.holiday || e.yearly ? '#d6336c' : colorOf(e)}">${e.time ? `<time>${e.time}</time>` : ''}<span>${esc(e.title)}</span></button>`;
 const hrs = t => +t.slice(0, 2) + t.slice(3, 5) / 60;
@@ -91,7 +105,7 @@ function timeline(d, list) {
 }
 function monthMini(d) {
   const first = d.slice(0, 8) + '01', start = mondayOf(first), n = Math.ceil((dow(first) + new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate()) / 7) * 7;
-  return `<div class="mini">${WD.map(w => `<b>${w[0]}</b>`).join('')}${Array.from({ length: n }, (_, i) => addDays(start, i)).map(x => x.slice(0, 7) !== d.slice(0, 7) ? '<i></i>' : `<button class="l${doneLevel(x)}${x === d ? ' sel' : ''}${x === todayISO() ? ' now' : ''}" data-act="go-day" data-date="${x}" aria-label="${fmt(x)}">${+x.slice(8)}</button>`).join('')}</div>`;
+  return `<div class="mini">${WD.map(w => `<b>${w[0]}</b>`).join('')}${Array.from({ length: n }, (_, i) => addDays(start, i)).map(x => x.slice(0, 7) !== d.slice(0, 7) ? '<i></i>' : `<button class="l${doneLevel(x)}${x === d ? ' sel' : ''}${x === todayISO() ? ' now' : ''}" data-act="go-day" data-date="${x}" aria-label="${fmt(x)}">${+x.slice(8)}${x === todayISO() ? CIRCLE : ''}</button>`).join('')}</div>`;
 }
 function comingUp(d) {
   const out = [];
@@ -104,7 +118,7 @@ const pages = {
   today() {
     const d = ui.day, now = todayISO(), list = items(d), of = k => list.filter(x => x.kind === k), p = percent(list), tasks = of('task'), habits = of('habit'), events = of('event'), r = state.reviews[d] ?? {}, hour = new Date().getHours();
     const hello = d === now ? `${hour < 5 || hour >= 17 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon'}, ${esc(state.profile?.name ?? 'L')}` : fmt(d, { weekday: 'long' });
-    return `<section class="hero"><div class="hero-top"><b class="date">${+d.slice(8)}</b><div><p>${d === now ? fmt(d, { weekday: 'long' }) + ', ' : ''}${fmt(d, { month: 'long', year: 'numeric' })}</p><h1>${hello}</h1><p class="hand">${left(list)}</p></div></div>
+    return `<section class="hero"><div class="hero-top"><b class="date">${+d.slice(8)}</b><div><p>${d === now ? fmt(d, { weekday: 'long' }) + ', ' : ''}${fmt(d, { month: 'long', year: 'numeric' })}</p><h1>${hello}</h1>${TAIL}<p>${left(list)}</p></div></div><p class="hand">${esc(QUOTES[daysBetween(d.slice(0, 4) + '-01-01', d) % QUOTES.length])}</p>${LOOPS}
         <nav class="strip" aria-label="Days of the week"><button data-act="go-day" data-date="${addDays(d, -7)}" aria-label="Week before">${I.prev}</button>${weekDays(d).map(x => { const v = x > now ? 0 : percent(items(x));
           return `<button class="day${x === d ? ' sel' : ''}${x === now ? ' now' : ''}" data-act="go-day" data-date="${x}" aria-label="${fmt(x)}, ${v}% done"><span>${fmt(x, { weekday: 'short' })}</span><b>${+x.slice(8)}</b><i${grow('d' + x, v)}></i></button>`; }).join('')}<button data-act="go-day" data-date="${addDays(d, 7)}" aria-label="Week after">${I.next}</button></nav></section>
       ${card('So far', '', `<div class="ring"${grow('ring', p)}><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="52" class="v" pathLength="100"/></svg><b>${p}%</b></div>
@@ -127,14 +141,14 @@ const pages = {
   // ---------- Planner: day by the hour, week, month ----------
   planner() {
     const d = ui.day, now = todayISO(), v = ui.view, title = v === 'day' ? fmt(d) : v === 'month' ? fmt(d, { month: 'long', year: 'numeric' }) : `${short(mondayOf(d))} – ${short(addDays(mondayOf(d), 6))}`;
-    const head = `<div class="head"><h1>Planner</h1><div class="seg">${['day', 'week', 'month'].map(k => `<button data-act="view" data-v="${k}" aria-pressed="${k === v}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
+    const head = `<div class="head">${pageTitle('planner')}<div class="seg">${['day', 'week', 'month'].map(k => `<button data-act="view" data-v="${k}" aria-pressed="${k === v}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
       <div class="bar"><button class="round" data-act="move" data-n="-1" aria-label="Before">${I.prev}</button><button class="round" data-act="move" data-n="1" aria-label="After">${I.next}</button><h2>${title}</h2><button class="btn" data-act="move" data-n="0">Today</button></div>`;
     if (v === 'month') {
       const m = d.slice(0, 7), start = mondayOf(m + '-01'), n = Math.ceil((dow(m + '-01') + new Date(+m.slice(0, 4), +m.slice(5), 0).getDate()) / 7) * 7;
       return `${head}<section class="card focus"><header><h2>This month I'm focusing on</h2></header><textarea id="focus-${m}" data-focus="${m}" rows="1" maxlength="120" placeholder="One thing that matters most" aria-label="Focus of the month">${esc(state.focus?.[m])}</textarea></section>
-        <div class="month">${WD.map(w => `<b>${w}</b>`).join('')}${Array.from({ length: n }, (_, i) => addDays(start, i)).map(x => `<div class="cell${x === now ? ' now' : ''}${x.slice(0, 7) !== m ? ' out' : ''}" data-drop="day" data-date="${x}"><button class="num" data-act="open-day" data-date="${x}" aria-label="${fmt(x)}">${+x.slice(8)}</button>${info(x).photo ? `<img src="${info(x).photo}" alt="">` : ''}${shownOn(x).map(e => evBtn(e, x)).join('')}${tasksOn(x).map(t => `<span class="todo${t.done ? ' done' : ''}" data-drag="t${t.id}" data-from="${x}">${esc(t.title)}</span>`).join('')}</div>`).join('')}</div>`;
+        <div class="month">${WD.map(w => `<b>${w}</b>`).join('')}${Array.from({ length: n }, (_, i) => addDays(start, i)).map(x => `<div class="cell${x === now ? ' now' : ''}${x.slice(0, 7) !== m ? ' out' : ''}" data-drop="day" data-date="${x}"><button class="num" data-act="open-day" data-date="${x}" aria-label="${fmt(x)}">${+x.slice(8)}${x === now ? CIRCLE : ''}</button>${info(x).photo ? `<img src="${info(x).photo}" alt="">` : ''}${shownOn(x).map(e => evBtn(e, x)).join('')}${tasksOn(x).map(t => `<span class="todo${t.done ? ' done' : ''}" data-drag="t${t.id}" data-from="${x}">${esc(t.title)}</span>`).join('')}</div>`).join('')}</div>`;
     }
-    if (v === 'week') return `${head}<div class="week">${weekDays(d).map(x => `<section class="col${x === now ? ' now' : ''}" data-drop="day" data-date="${x}"><h3><button data-act="open-day" data-date="${x}">${fmt(x, { weekday: 'short' })}<b>${+x.slice(8)}</b></button></h3>${shownOn(x).map(e => evBtn(e, x)).join('')}${items(x).filter(i => i.kind === 'task').map(i => row(i, x)).join('')}<button class="add" data-act="add" data-kind="task" data-date="${x}" aria-label="Add to ${fmt(x)}">${I.plus}</button></section>`).join('')}</div>
+    if (v === 'week') return `${head}<div class="week">${weekDays(d).map(x => `<section class="col${x === now ? ' now' : ''}" data-drop="day" data-date="${x}"><h3><button data-act="open-day" data-date="${x}">${fmt(x, { weekday: 'short' })}<b>${+x.slice(8)}${x === now ? CIRCLE : ''}</b></button></h3>${shownOn(x).map(e => evBtn(e, x)).join('')}${items(x).filter(i => i.kind === 'task').map(i => row(i, x)).join('')}<button class="add" data-act="add" data-kind="task" data-date="${x}" aria-label="Add to ${fmt(x)}">${I.plus}</button></section>`).join('')}</div>
       <section class="card tray" data-drop="inbox"><header><h2>No day yet</h2><span>Drag a thought onto a day, or a to-do back here</span></header><div class="notes">${(state.inbox ?? []).map(n => `<span class="note" data-drag="i${n.id}" tabindex="0" data-act="edit" data-kind="thought" data-id="${n.id}">${esc(n.text)}</span>`).join('')}<button class="btn" data-act="add" data-kind="thought">${I.plus} Thought</button></div></section>`;
     // things that overlap stand side by side
     const list = items(d), timed = list.filter(x => x.time).sort((a, b) => a.time.localeCompare(b.time)), groups = [];
@@ -151,7 +165,7 @@ const pages = {
   // ---------- Habits ----------
   habits() {
     const now = todayISO(), wk = weekDays(ui.day), from = addDays(mondayOf(now), -28);
-    return `<div class="head"><h1>Habits</h1><p>Missing a day never resets what you have already done.</p></div>
+    return `<div class="head">${pageTitle('habits')}<p>Missing a day never resets what you have already done.</p></div>
       ${card(`${short(wk[0])} – ${short(wk[6])}`, `<button class="round" data-act="go-week" data-n="-1" aria-label="Week before">${I.prev}</button><button class="round" data-act="go-week" data-n="1" aria-label="Week after"${wk[6] >= now ? ' disabled' : ''}>${I.next}</button>`, `<div class="table"><div class="tr th"><span></span>${wk.map(x => `<span class="${x === now ? 'now' : ''}">${fmt(x, { weekday: 'short' })}<b>${+x.slice(8)}</b></span>`).join('')}<span>In a row</span></div>
         ${state.habits.map(h => `<div class="tr" style="--c:${h.color}"><button class="hname" data-act="edit" data-kind="habit" data-id="${h.id}"><i></i>${esc(h.title)}</button>${wk.map(x => { const n = countOf(x, h), of = goalOf(h);
           return `<button class="cellb${ui.just === 'h' + h.id && ui.justDay === x ? ' just' : ''}" data-act="tick" data-key="h${h.id}" data-date="${x}" aria-pressed="${n >= of}" aria-label="${esc(h.title)}, ${fmt(x)}"${x > now || !habitOn(h, x) ? ' disabled' : ''}>${n && n < of ? n : I.check}</button>`; }).join('')}<span class="run">${run(h)}</span></div>`).join('')}</div>${quick('habit', 'New habit, for example Stretch for 10 minutes')}`, 'wide')}
@@ -162,7 +176,7 @@ const pages = {
   // ---------- Goals ----------
   goals() {
     const M = ['Any month', ...Array.from({ length: 12 }, (_, i) => fmt(`2026-${pad(i + 1)}-01`, { month: 'short' }))];
-    return `<div class="head"><h1>Goals</h1><button class="btn main" data-act="add" data-kind="goal">${I.plus} New goal</button></div>
+    return `<div class="head">${pageTitle('goals')}<button class="btn main" data-act="add" data-kind="goal">${I.plus} New goal</button></div>
       <div class="goals">${[...state.goals].sort((a, b) => a.done - b.done).map((g, gi) => { const s = g.steps ?? [], p = g.done ? 100 : s.length ? Math.round(s.filter(x => x.done).length / s.length * 100) : 0, l = g.deadline ? daysBetween(todayISO(), g.deadline) : null;
         return `<section class="goal${g.done ? ' won' : ''}" style="--c:${AREAS[g.area]?.[1] ?? COLORS[gi % 8]}">${g.photo ? `<img src="${g.photo}" alt="">` : ''}<header><h2>${esc(g.title)}</h2><button class="more" data-act="edit" data-kind="goal" data-id="${g.id}" aria-label="Edit ${esc(g.title)}">${I.more}</button></header>
           ${g.why ? `<p class="why">${esc(g.why)}</p>` : ''}<div class="prog"><i${grow('g' + g.id, p)}></i><b>${p}%</b></div>
@@ -175,7 +189,7 @@ const pages = {
   // ---------- Journal: free pages (the notes of Habby) ----------
   journal() {
     const all = state.notes ?? [], cur = all.find(n => n.id === ui.page) ?? all[0], name = n => n.text.trim().split('\n')[0] || 'Empty page';
-    return `<div class="head"><h1>Journal</h1><div><button class="btn" data-act="prompt">Give me a question</button><button class="btn main" data-act="new-page">${I.plus} New page</button></div></div>
+    return `<div class="head">${pageTitle('journal')}<div><button class="btn" data-act="prompt">Give me a question</button><button class="btn main" data-act="new-page">${I.plus} New page</button></div></div>
       <div class="journal"><nav aria-label="Pages">${all.map(n => `<button data-act="page" data-id="${n.id}" aria-pressed="${n === cur}"><b>${esc(name(n))}</b><small>${n.created ? short(n.created) : ''}</small></button>`).join('') || '<p class="empty">Your pages will be here</p>'}</nav>
         ${cur ? `<section class="paper"><header><span>${cur.created ? fmt(cur.created) : ''}</span><button class="round" data-act="page-del" data-id="${cur.id}" aria-label="Delete this page">${I.x}</button></header><textarea id="page-${cur.id}" data-page="${cur.id}" placeholder="Write anything" aria-label="Page">${esc(cur.text)}</textarea></section>` : ''}</div>`;
   },
@@ -189,7 +203,7 @@ const pages = {
     const last30 = Array.from({ length: 30 }, (_, i) => addDays(now, -i)).filter(x => x >= first).flatMap(items), areas = Object.entries(AREAS).map(([k, [n, c]]) => { const l = last30.filter(x => x.area === k); return { n, c, p: percent(l), any: l.length }; });
     const seg = (i, q) => { const n = areas.length, a0 = (i / n - .25) * Math.PI * 2 + .03, a1 = ((i + 1) / n - .25) * Math.PI * 2 - .03, R = 34 + 62 * q / 100, P = (a, r) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`; return `M${P(a0, 34)}L${P(a0, R)}A${R} ${R} 0 0 1 ${P(a1, R)}L${P(a1, 34)}A34 34 0 0 0 ${P(a0, 34)}Z`; };
     const fav = past.filter(x => info(x).fav).reverse().slice(0, 6);
-    return `<div class="head"><h1>Year in pixels</h1><div><div class="seg"><button data-act="by" data-v="mood" aria-pressed="${mood}">Mood</button><button data-act="by" data-v="done" aria-pressed="${!mood}">Done</button></div><button class="round" data-act="year-go" data-n="-1" aria-label="Year before">${I.prev}</button><b class="yy">${y}</b><button class="round" data-act="year-go" data-n="1" aria-label="Year after">${I.next}</button></div></div>
+    return `<div class="head">${pageTitle('year')}<div><div class="seg"><button data-act="by" data-v="mood" aria-pressed="${mood}">Mood</button><button data-act="by" data-v="done" aria-pressed="${!mood}">Done</button></div><button class="round" data-act="year-go" data-n="-1" aria-label="Year before">${I.prev}</button><b class="yy">${y}</b><button class="round" data-act="year-go" data-n="1" aria-label="Year after">${I.next}</button></div></div>
       <section class="card wide"><div class="heat ${mood ? 'mood' : ''}"><div class="heat-in" style="--w:${weeks}">${Array.from({ length: 12 }, (_, m) => `<span style="grid-column:${Math.floor(daysBetween(start, `${y}-${pad(m + 1)}-01`) / 7) + 1}/span 4">${fmt(`${y}-${pad(m + 1)}-01`, { month: 'short' })}</span>`).join('')}${all.map((x, i) => { const pos = `grid-column:${Math.floor(i / 7) + 1};grid-row:${i % 7 + 2}`;
           return x.slice(0, 4) !== String(y) ? '' : x > now ? `<i style="${pos}"></i>` : `<button class="l${lv(x)}${x === now ? ' now' : ''}" style="${pos}" data-act="open-day" data-date="${x}" title="${fmt(x)}" aria-label="${fmt(x)}"></button>`; }).join('')}</div></div><p class="legend">${mood ? 'Rough' : 'Less'} ${[1, 2, 3, 4, 5].map(n => `<i class="${mood ? 'm' : 'l'}${n}"></i>`).join('')} ${mood ? 'Great' : 'More'}</p></section>
       <div class="four">${stat.map(([n, t]) => `<section class="card stat"><b>${n}</b><span>${t}</span></section>`).join('')}</div>
@@ -200,7 +214,7 @@ const pages = {
   // ---------- Lists ----------
   lists() {
     const lists = state.lists ?? [], ideas = ['Groceries', 'Books', 'Films', 'Wishes', 'Places', 'Packing'].filter(t => !lists.some(l => l.title === t));
-    return `<div class="head"><h1>Lists</h1><div class="chips">${ideas.map(t => `<button class="btn" data-act="list-add" data-title="${t}">${I.plus} ${t}</button>`).join('')}</div></div>
+    return `<div class="head">${pageTitle('lists')}<div class="chips">${ideas.map(t => `<button class="btn" data-act="list-add" data-title="${t}">${I.plus} ${t}</button>`).join('')}</div></div>
       <div class="lists">${card('Thoughts', 'sort them later', `${(state.inbox ?? []).map(n => `<div class="li"><button data-act="edit" data-kind="thought" data-id="${n.id}">${esc(n.text)}</button></div>`).join('')}${quick('thought', 'Catch a thought')}`, 'thoughts')}
       ${lists.map((l, i) => card(esc(l.title), `<button class="round" data-act="list-del" data-id="${l.id}" aria-label="Delete the list ${esc(l.title)}">${I.x}</button>`, `${[...l.items].sort((a, b) => !!a.done - !!b.done).map(x => `<div class="li" style="--c:${COLORS[(i * 3 + 1) % 8]}"><button data-act="li" data-id="${l.id}" data-sub="${x.id}" aria-pressed="${!!x.done}" class="${ui.just === x.id ? 'just' : ''}"><span class="mark">${I.check}</span>${esc(x.title)}</button><button class="del" data-act="li-del" data-id="${l.id}" data-sub="${x.id}" aria-label="Delete ${esc(x.title)}">${I.x}</button></div>`).join('')}${quick(l.id)}`)).join('')}
       <section class="card">${quick('new-list', 'Name a new list')}</section></div>`;
@@ -211,14 +225,14 @@ const face = i => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle
 // ---------- drawing the page ----------
 function render() {
   const p = $('#page'), focus = document.activeElement, keep = [...p.querySelectorAll('.quick input')].map(e => [e.id, e.value]), sel = focus?.id && 'selectionStart' in focus ? focus.selectionStart : null, x = $('.heat')?.scrollLeft;
-  p.className = 'p-' + ui.tab; p.innerHTML = pages[ui.tab]();
+  p.className = 'p-' + ui.tab + (ui.enter ? ' enter' : ''); ui.enter = false; p.innerHTML = pages[ui.tab]();
   keep.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
   if (focus?.id) { const e = document.getElementById(focus.id); e?.focus({ preventScroll: true }); if (e && sel != null) try { e.setSelectionRange(sel, sel); } catch {} }
   const grown = [...p.querySelectorAll('[data-k]')]; p.offsetWidth; grown.forEach(e => { e.style.setProperty('--v', e.dataset.v); ui.was[e.dataset.k] = e.dataset.v; });
   if ($('.heat')) $('.heat').scrollLeft = x ?? $('.heat .now')?.offsetLeft - 200;
   ui.just = null;
   const link = k => `<a href="#${k}"${k === ui.tab ? ' aria-current="page"' : ''}>${I[k]}<span>${TABS[k]}</span></a>`, keys = Object.keys(TABS);
-  $('#top').innerHTML = `<a class="logo" href="#today">Habby</a><nav aria-label="Pages">${keys.map(link).join('')}</nav><div class="tools"><button class="quickadd" data-act="add" data-kind="thought">${I.plus}<span>Quick add</span><kbd>N</kbd></button><button class="round" data-act="look" aria-label="Colour">${I.look}</button></div>`;
+  $('#top').innerHTML = `<a class="logo" href="#today">Habby</a><nav aria-label="Pages">${keys.map(link).join('')}</nav><div class="tools"><button class="quickadd" data-act="add" data-kind="thought">${I.plus}<span>Quick add</span><kbd>N</kbd></button><button class="round" data-act="look" aria-label="Light or dark">${I.look}</button></div>`;
   $('#dock').innerHTML = keys.slice(0, 4).map(link).join('') + `<button data-act="menu"${keys.indexOf(ui.tab) > 3 ? ' aria-current="page"' : ''}>${I.more}<span>More</span></button>`;
 }
 function commit() {
@@ -227,7 +241,7 @@ function commit() {
 }
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const c = ['var(--accent)', '#ffc94d', '#4c7dff', '#25b08a', '#ff8fb3'];
+  const c = ['#3451b2', '#e0b64a', '#2f9c86', '#c4577f', '#8a63c9'];
   for (let i = 0; i < 70; i++) { const s = document.createElement('i'); s.className = 'bit'; s.style.cssText = `left:${Math.random() * 100}vw;background:${c[i % 5]}`; document.body.append(s);
     s.animate([{ transform: 'translateY(-30px)' }, { transform: `translate(${(Math.random() - .5) * 200}px, 105vh) rotate(${Math.random() * 900}deg)` }], { duration: 1800 + Math.random() * 1600, delay: Math.random() * 500, easing: 'cubic-bezier(.3,.3,.6,1)', fill: 'backwards' }).onfinish = () => s.remove(); }
 }
@@ -325,9 +339,8 @@ const acts = {
   energy: b => { const i = (state.dayInfo ??= {})[b.dataset.date] ??= {}, n = +b.dataset.n; i.energy === n ? delete i.energy : i.energy = n; commit(); },
   page: b => { ui.page = b.dataset.id; render(); }, 'new-page': () => newPage(''), prompt: () => newPage(PROMPTS[Math.floor(Math.random() * PROMPTS.length)] + '\n\n'),
   'page-del': b => { drop(state.notes, b.dataset.id, 'Page deleted'); commit(); },
-  look: b => pop(b, `<b>Colour</b><div class="swatches">${Object.entries(THEMES).map(([k, n]) => `<button data-act="theme" data-v="${k}" data-color="${k}" aria-pressed="${root.color === k}"><i></i>${n}</button>`).join('')}</div><div class="seg">${['light', 'dark'].map(k => `<button data-act="mode" data-v="${k}" aria-pressed="${root.theme === k}">${k === 'light' ? 'Light' : 'Dark'}</button>`).join('')}</div>`),
-  menu: b => pop(b, `${Object.keys(TABS).slice(4).map(k => `<a href="#${k}">${I[k]}${TABS[k]}</a>`).join('')}<button data-act="look">${I.look}Colour</button>`),
-  theme: b => { setLook('color', b.dataset.v); acts.look(); }, mode: b => { setLook('theme', b.dataset.v); acts.look(); },
+  look: () => { const r = document.documentElement.dataset; r.theme = r.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('habby-next-theme', r.theme); },
+  menu: b => pop(b, `${Object.keys(TABS).slice(4).map(k => `<a href="#${k}">${I[k]}${TABS[k]}</a>`).join('')}<button data-act="look">${I.look}Light or dark</button>`),
   step: b => { const g = findItem('goal', b.dataset.id), s = g.steps.find(x => x.id === b.dataset.sub); s.done = !s.done; ui.just = s.id; commit(); },
   'goal-done': b => { const g = findItem('goal', b.dataset.id); g.done = !g.done; commit(); },
   'board-del': b => { drop(state.board, b.dataset.id, 'Taken off the board'); commit(); },
@@ -346,12 +359,10 @@ function pop(b, html) {
   box.innerHTML = html;
   if (b && !b.closest('#pop')) { const r = b.getBoundingClientRect(); box.style.cssText = `right:${Math.max(10, innerWidth - r.right)}px;` + (r.top > innerHeight / 2 ? `bottom:${innerHeight - r.top + 14}px` : `top:${r.bottom + 10}px`); }
 }
-const root = document.documentElement.dataset;
-function setLook(k, v) { root[k] = v; localStorage.setItem('habby-next-' + k, v); }
 document.addEventListener('click', e => {
   if (moved) { moved = false; e.preventDefault(); return; }
   const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act]?.(b);
-  if (!b || !['look', 'menu', 'theme', 'mode'].includes(b.dataset.act)) $('#pop')?.remove();
+  if (!b || b.dataset.act !== 'menu') $('#pop')?.remove();
   if (e.target === $('#sheet')) $('#sheet').close();
 });
 document.addEventListener('keydown', e => {
@@ -428,7 +439,7 @@ function dropOn(key, from, z) {
 
 // ---------- start ----------
 const ready = d => { if (d >= todayISO()) fillRepeats(d); };
-function route() { const t = location.hash.slice(1); $('#pop')?.remove(); ui.tab = t in TABS ? t : 'today'; document.title = `Habby, ${TABS[ui.tab]}`; ui.was = {}; render(); scrollTo(0, 0); const now = $('.col.now'); if (now) now.parentNode.scrollLeft = now.offsetLeft - 12; }
+function route() { const t = location.hash.slice(1); $('#pop')?.remove(); ui.tab = t in TABS ? t : 'today'; document.title = `Habby, ${TABS[ui.tab]}`; ui.was = {}; ui.enter = true; render(); scrollTo(0, 0); const now = $('.col.now'); if (now) now.parentNode.scrollLeft = now.offsetLeft - 12; }
 addEventListener('hashchange', route);
 let today = todayISO();
 // a page left open moves on to the new day and keeps its "now" lines right, unless someone is writing
