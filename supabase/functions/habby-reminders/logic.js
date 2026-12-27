@@ -45,8 +45,14 @@ export function tasksOn(data, date) {
     .map(r => ({ id: r.id + '-' + date, title: r.title, done: false })));
 }
 
+// Messages the assistant on the PC wrote (bot/assistant.js) carry their own icon and are sent as they are, without the alarm clock.
+export const ASSISTANT = { morning: '☀️', day: '💬', evening: '🌙' };
+export const reminderHtml = text => /^(☀️|💬|🌙|Claude about )/u.test(text) ? esc(text) : `⏰ <b>${esc(text)}</b>`;
+
 // force: 'morning' | 'evening' sends that message now (for testing).
-export function dashboardMessages(data, date, time, force = '') {
+// written: today's texts from the assistant; its morning or evening message replaces the plain one.
+export function dashboardMessages(data, date, time, force = '', written = []) {
+  const has = kind => written.some(t => t.startsWith(ASSISTANT[kind]));
   const out = [];
   const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
@@ -56,7 +62,7 @@ export function dashboardMessages(data, date, time, force = '') {
   const doneHabits = data.habitLog?.[date]?.done ?? [];
   const events = eventsOn(data, date);
 
-  if (time === TIMES.morning || force === 'morning') {
+  if ((time === TIMES.morning && !has('morning')) || force === 'morning') {
     const lines = ['☀️ <b>Доброго ранку!</b>'];
     const open = tasks.filter(t => !t.done);
     lines.push(open.length ? '\n<b>Задачі на сьогодні</b>\n' + open.map(t => `• ${esc(t.title)}${t.remind ? ` <i>(${t.remind})</i>` : ''}`).join('\n')
@@ -73,7 +79,7 @@ export function dashboardMessages(data, date, time, force = '') {
   }
 
   // One evening message instead of two: what is not ticked yet, then the review nudge.
-  if (time === TIMES.evening || force === 'evening') {
+  if ((time === TIMES.evening && !has('evening')) || force === 'evening') {
     const lines = [];
     const left = habits.filter(h => !doneHabits.includes(h.id));
     if (left.length) lines.push(`Звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}`);
