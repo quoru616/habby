@@ -18,14 +18,12 @@ const ICON = {
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path pathLength="1" d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>',
   nophoto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>',
-  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   repeat: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
-  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -73,6 +71,7 @@ const ui = {
   goalAdd: null,            // which goal section has its "add" form open
   whyFor: null,             // which undone item on Review has its "Why not?" field open
   editEv: null,             // which calendar item is being edited
+  pauseAdd: false,          // the pause form on Habits is open
 };
 // A page left open overnight moves on to the new day; a date you picked yourself stays.
 let shown = { day: todayISO(), review: reviewISO() };
@@ -86,7 +85,11 @@ function rollDay() {
   renderKeep();
 }
 
-function save() { Store.save(state); }
+function save() {
+  const log = state.habitLog[todayISO()];
+  if (log) log.total = habitsOn(todayISO()).length; // a habit added, deleted or moved to other days changes today's plan
+  Store.save(state);
+}
 // ---------- a small message at the bottom: Undo after a delete, a new version of the app ----------
 function toast(html, ms = 6000) {
   document.querySelector('.toast:not(.update)')?.remove();
@@ -98,12 +101,14 @@ function toast(html, ms = 6000) {
 }
 let lastDelete = null; // { before, after } JSON of the data around the last delete
 // The site changed since this page loaded: offer a reload (no more Ctrl+Shift+R).
+// Only the size half of the ETag ("time-size") is compared: GitHub's servers give the same file different times.
+// shortcut: an update that keeps the size of all six files goes unnoticed; add a version number if that ever matters.
 let shellTag = null;
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
     const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js', 'sync.js'].map(f =>
-      fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag') || r.headers.get('last-modified'))));
+      fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag')?.split('-').pop())));
     const tag = tags.join('|');
     if (shellTag && tag !== shellTag && !document.querySelector('.toast.update'))
       toast(`A new version of Habby is ready <button class="toast-btn" data-act="reload">Reload</button>`, 0).classList.add('update');
@@ -119,6 +124,7 @@ function applyRemote(data) {
 // Redraw without disturbing someone who is typing: Review answers and "why not" get their text and cursor back
 // (forms are kept by render itself).
 function renderKeep() {
+  if (editing) { missedRender = true; return; }
   const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') && !a.closest('form') ? a : null;
   const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
   const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
@@ -188,6 +194,9 @@ const everyLabel = r => r.every === 'weekly' ? 'every ' + fmt(r.from, { weekday:
 // habitLog[date] = { done: [habit ids], total: how many habits were planned for that day when you last ticked it }
 const habitOn = (h, date) => !h.days?.length || h.days.includes(dow(date));
 const habitsOn = date => state.habits.filter(h => habitOn(h, date));
+// Pauses (holidays, illness): pauses = [{ id, from, to }]. Such a day never counts as missed and Review does not ask why;
+// what is ticked anyway still counts. The same rule is in bot/habby.js and the reminders logic.js.
+const paused = date => !!state.pauses?.some(p => p.from <= date && date <= p.to);
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const daysLabel = h => !h.days?.length || h.days.length === 7 ? 'every day' : h.days.map(i => WD[i]).join(', ');
 const habitDay = date => state.habitLog[date] ?? { done: [], total: habitsOn(date).length };
@@ -200,24 +209,39 @@ function habitsDoneCount(date) {
   const log = state.habitLog[date];
   if (!log) return 0;
   if (date < todayISO()) return log.done.length;
-  return log.done.filter(id => { const h = state.habits.find(x => x.id === id); return !h || habitOn(h, date); }).length;
+  return log.done.filter(id => { const h = state.habits.find(x => x.id === id); return h && habitOn(h, date); }).length;
 }
 function habitsComplete(date) {
   const log = state.habitLog[date];
   return !!log && log.total > 0 && habitsDoneCount(date) >= log.total;
 }
-// Counts days with every planned habit done. One missed day is forgiven ("never miss twice"):
-// two misses in a row end the streak. Days with no habits planned are skipped.
+// A day counts for the streak from two thirds of its habits. One missed day is forgiven ("never miss twice"):
+// two misses in a row end the streak. Paused days and days with no habits planned are skipped.
+const habitsNeeded = total => Math.ceil(total * 2 / 3);
+function habitsCount(date) {
+  const log = state.habitLog[date];
+  return !!log && log.total > 0 && habitsDoneCount(date) >= habitsNeeded(log.total);
+}
 function streak() {
   let d = todayISO(), n = 0, missed = 0;
-  if (!habitsComplete(d)) d = addDays(d, -1); // today still counts as "in progress"
+  if (!habitsCount(d)) d = addDays(d, -1); // today still counts as "in progress"
   const first = Object.keys(state.habitLog).sort()[0];
   while (first && d >= first) {
-    if (habitsComplete(d)) { n++; missed = 0; }
-    else if (habitsOn(d).length && ++missed === 2) break;
+    if (habitsCount(d)) { n++; missed = 0; }
+    else if (habitsOn(d).length && !paused(d) && ++missed === 2) break;
     d = addDays(d, -1);
   }
   return n;
+}
+// How often a habit was done since a day, out of the days it was planned for. Today counts only once it is ticked.
+// Habits made before `created` was saved are counted from the first day anything was ticked.
+function habitCount(h, from) {
+  const today = todayISO(), start = h.created ?? Object.keys(state.habitLog).sort()[0] ?? today;
+  let done = 0, plan = 0;
+  for (let d = from > start ? from : start; d <= today; d = addDays(d, 1)) {
+    if (habitDone(d, h.id)) { done++; plan++; } else if (d < today && habitOn(h, d) && !paused(d)) plan++;
+  }
+  return { done, plan };
 }
 
 // Gym streak: sessions in a row, not days. A session is anything named exactly "Gym": a calendar item, a habit or a task,
@@ -231,6 +255,7 @@ function gymSessions() {
     const ev = eventsOn(d).filter(isGym);
     const done = ev.some(e => evDone(d, e.id)) || habits.some(h => habitDone(d, h.id)) || !!state.days[d]?.tasks.some(t => isGym(t) && t.done);
     if (!done && !ev.length && !habits.some(h => habitOn(h, d))) continue;
+    if (!done && paused(d)) continue;
     if (!done && d === today) { waiting = true; continue; } // still time to go
     run = done ? run + 1 : 0;
     best = Math.max(best, run);
@@ -331,7 +356,7 @@ const STREAK_ICON = {
   day: `<svg viewBox="-15 -15 30 30" aria-hidden="true">${FLOWER}</svg>`,
   gym: `<svg class="bb" viewBox="-20 -13 40 26" aria-hidden="true"><path class="bar" d="M-18.5 0h37"/>${['', ' transform="scale(-1 1)"'].map(t => `<g${t}>${[[5.5, 8, 1.6], [7.6, 23, 4.2], [12.2, 17, 3.4], [16, 11, 2]].map(([x, h, w]) => `<rect x="${x}" y="${-h / 2}" width="${w}" height="${h}" rx="${w * .44}"/>`).join('')}<path class="shine" d="M9.7-7V7M13.9-4.5V4.5"/></g>`).join('')}</svg>`,
 };
-const dayWaiting = () => habitsOn(todayISO()).length > 0 && !habitsComplete(todayISO());
+const dayWaiting = () => habitsOn(todayISO()).length > 0 && !habitsCount(todayISO());
 // Both streaks in one small line on Today.
 function streakBadges() {
   const s = streak(), g = gymSessions();
@@ -340,17 +365,28 @@ function streakBadges() {
 }
 // The same two, big, on Habits.
 function streakCard() {
-  const s = streak(), g = gymSessions();
+  const s = streak(), g = gymSessions(), plan = habitsOn(todayISO()).length;
   const row = (key, n, waiting, unit, rule) => `<div class="streak-row${n && !waiting ? ' lit' : ''}${grew(key, n) ? ' grew' : ''}">
       ${STREAK_ICON[key]}<span class="streak-num">${n}</span>
       <span class="muted">${unit}<br><span class="small">${rule}</span></span>
     </div>`;
   return `<section class="card streak">
-    ${cardHead('Streaks')}
-    ${row('day', s, dayWaiting(), `${s === 1 ? 'day' : 'days'} with every habit done`, 'Two missed days in a row end it.')}
+    ${cardHead('Streaks', `<button class="link" data-act="pause-add">${ui.pauseAdd ? 'Cancel' : 'Pause'}</button>`)}
+    ${pauseRows()}
+    ${row('day', s, dayWaiting(), `${s === 1 ? 'day' : 'days'} with most habits done`, `${plan ? `Today counts from ${habitsNeeded(plan)} of ${plan}. ` : ''}Two missed days in a row end it.`)}
     ${g.known ? row('gym', g.run, g.waiting, `gym ${g.run === 1 ? 'session' : 'sessions'} in a row`, 'One missed session ends it.') : ''}
     ${g.list.length || g.waiting ? `<div class="gym-log"><span class="muted small">Last ones</span>${g.list.slice(-7).map(x => `<a class="${x.done ? 'on' : ''}" href="#calendar" data-act="cal-pick" data-date="${x.date}" title="${short(x.date)}: ${x.done ? 'done' : 'missed. Open the day to tick it'}" aria-label="${short(x.date)}: ${x.done ? 'done' : 'missed'}"></a>`).join('')}${g.waiting ? `<a class="next" href="#calendar" data-act="cal-pick" data-date="${todayISO()}" title="Today" aria-label="Today: not ticked yet"></a>` : ''}${g.best > g.run ? `<span class="muted small best">Best: ${g.best}</span>` : ''}</div>` : ''}
   </section>`;
+}
+// Pausing for a holiday or an illness: the form, and the pauses that are on, coming, or ended less than a month ago.
+function pauseRows() {
+  const today = todayISO(), list = (state.pauses ?? []).filter(p => p.to >= addDays(today, -30)).sort((a, b) => a.from.localeCompare(b.from));
+  return `${ui.pauseAdd ? `<form class="pause-form" data-form="pause">
+      <div class="muted small">Holiday or ill? These days will not break a streak, and nobody asks why.</div>
+      <div class="row">${datePicker({ name: 'from', value: today, clear: false })}<span class="muted">to</span>${datePicker({ name: 'to', value: today, clear: false, right: true })}</div>
+      <button class="btn">Pause</button>
+    </form>` : ''}${list.map(p => `<div class="row pause-row"><span class="grow">${p.from <= today && today <= p.to ? 'Paused' : 'Pause'} ${p.from === p.to ? short(p.from) : `${short(p.from)} – ${short(p.to)}`}</span>
+      <button class="icon-btn danger" data-act="delete-pause" data-id="${p.id}" title="Delete this pause" aria-label="Delete this pause">${ICON.del}</button></div>`).join('')}`;
 }
 // Hand-drawn circle, a little uneven, for marking today in the calendar.
 const handCircle = () => `<svg class="hand-circle" viewBox="0 0 44 38" aria-hidden="true"><path class="draw" pathLength="1" d="M25 5C12 3 3 11 4 20s12 15 22 13 15-11 13-19S27 3 15 8"/></svg>`;
@@ -415,15 +451,7 @@ function renderTop() {
 // ---------- Today ----------
 function tasksCard(d) {
   const tasks = dayTasks(d), rule = t => t.rep && state.repeats?.find(r => r.id === t.rep);
-  // Offer to copy the last day that had tasks (looks back two weeks).
-  let copyFrom = null;
-  if (!tasks.length && !state.days[d]?.noCopy) {
-    for (let i = 1; i <= 14 && !copyFrom; i++) {
-      const prev = addDays(d, -i);
-      if (state.days[prev]?.tasks.length) copyFrom = prev;
-    }
-  }
-  return `<section class="card">
+  return `<section class="card t-tasks">
     ${cardHead(d === todayISO() ? 'Today\'s tasks' : fmt(d), dateNav(d, 'day'))}
     <form class="add-task" data-form="add-task">
       <input type="text" name="title" class="grow" placeholder="Add a main task" autocomplete="off">
@@ -435,18 +463,18 @@ function tasksCard(d) {
         <div class="row task-head" data-task="${t.id}">
           <label class="check grow ${t.done ? 'done' : ''}${just('t' + t.id)}">
             <input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''}>
-            <span class="task-title">${esc(t.title)}</span>
+            <span class="task-title" data-text="${t.id}">${esc(t.title)}</span>
           </label>
           ${rule(t) ? `<span class="rep-mark" title="Repeats ${everyLabel(rule(t))}">${ICON.repeat}</span>` : ''}
           ${t.remind ? `<span class="remind-tag" title="Telegram reminder"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>${esc(t.remind)}</span>` : ''}
           ${t.subtasks.length ? `<span class="tag ${sd === t.subtasks.length ? 'c-teal' : 'c-purple'}">${sd}/${t.subtasks.length}</span>` : ''}
-          <button class="icon-btn task-more" data-act="task-menu" title="Timer, subtask, repeat, rename, delete (or press and hold the task)" aria-label="Task actions">${ICON.more}</button>
+          <button class="icon-btn task-more" data-act="task-menu" title="Subtask, repeat, rename, delete (or press and hold the task)" aria-label="Task actions">${ICON.more}</button>
         </div>
         ${t.subtasks.length ? `<ul class="subtasks">${t.subtasks.map(s => `
           <li>
             <label class="check grow ${s.done ? 'done' : ''}${just('s' + s.id)}">
               <input type="checkbox" data-act="toggle-sub" data-id="${t.id}" data-sub="${s.id}" ${s.done ? 'checked' : ''}>
-              <span>${esc(s.title)}</span>
+              <span data-text="${s.id}">${esc(s.title)}</span>
             </label>
             <button class="icon-btn" data-act="rename-sub" data-id="${t.id}" data-sub="${s.id}" title="Rename">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-sub" data-id="${t.id}" data-sub="${s.id}" title="Delete">${ICON.del}</button>
@@ -458,9 +486,6 @@ function tasksCard(d) {
     }).join('')}
     ${!tasks.length ? '<div class="empty">No tasks for this day yet.</div>' : ''}
     ${state.inbox?.length ? `<a class="inbox-hint muted small" href="#inbox">${state.inbox.length} in Inbox · sort ${ICON.next}</a>` : ''}
-    <div class="chips">
-      ${copyFrom ? `<span class="chip chip-x"><button data-act="copy-day" data-from="${copyFrom}">Copy tasks from ${fmt(copyFrom, { weekday: 'short', day: 'numeric', month: 'short' })}</button><button data-act="no-copy" title="Hide" aria-label="Hide">✕</button></span>` : ''}
-    </div>
   </section>`;
 }
 
@@ -478,7 +503,7 @@ function scheduleCard(d) {
       </div>` }))).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const now = new Date().toTimeString().slice(0, 5), at = rows.findIndex(r => !r.time || r.time > now);
   if (d === todayISO() && rows.some(r => r.time)) rows.splice(at < 0 ? rows.length : at, 0, { html: `<div class="now-line"><span>${now}</span></div>` });
-  return `<section class="card">
+  return `<section class="card t-sched">
     ${cardHead('Schedule', `<a class="link" href="#calendar" data-act="cal-pick" data-date="${d}">Open ${ICON.arrow}</a>`)}
     ${rows.length ? rows.map(r => r.html).join('') : '<div class="empty">Nothing in the calendar for this day.</div>'}
     ${comingUp(d)}
@@ -502,13 +527,8 @@ function comingUp(d) {
 
 // A goal can lean on a habit: how many of this month's planned days it was done.
 function goalHabit(g) {
-  const h = state.habits.find(h => h.id === g.habit), today = todayISO();
-  if (!h) return null;
-  let done = 0, plan = 0;
-  for (let d = today.slice(0, 8) + '01'; d <= today; d = addDays(d, 1)) {
-    if (habitDone(d, h.id)) { done++; plan++; } else if (habitOn(h, d)) plan++;
-  }
-  return { done, plan };
+  const h = state.habits.find(h => h.id === g.habit);
+  return h ? habitCount(h, todayISO().slice(0, 8) + '01') : null;
 }
 
 function goalTag(g) {
@@ -522,7 +542,7 @@ function goalTag(g) {
 
 function goalsMiniCard() {
   const active = state.goals.filter(g => !g.done).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
-  return `<section class="card">
+  return `<section class="card t-goals">
     ${cardHead('Goals', `<a class="link" href="#goals">All goals ${ICON.arrow}</a>`)}
     ${active.length ? active.slice(0, 3).map(g => `<div class="list-row">
         <span class="dot c-pink"></span><span class="grow">${esc(g.title)}</span>${goalTag(g)}
@@ -533,11 +553,11 @@ function goalsMiniCard() {
 function habitsMiniCard(d) {
   const list = habitsOn(d), done = list.filter(h => habitDone(d, h.id)).length;
   const streaks = streakBadges();
-  return `<section class="card">
+  return `<section class="card t-habits">
     ${cardHead('Habits', `<a class="link" href="#habits">Open ${ICON.arrow}</a>`)}
     ${list.length ? `<div class="pills">${list.map(h => `
-        <button class="pill ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
-          <span class="habit-fill"></span><span>${esc(h.title)}</span></button>`).join('')}</div>`
+        <button class="pill ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}"${d > todayISO() ? ' disabled title="You can tick it on the day"' : ''}>
+          <span class="habit-fill"></span><span data-text="${h.id}">${esc(h.title)}</span></button>`).join('')}</div>`
       : `<div class="empty">${state.habits.length ? 'No habits planned for this day.' : 'No habits yet. <a href="#habits">Add your daily routine</a>.'}</div>`}
     ${list.length || streaks ? `<div class="muted small streak-line">${list.length ? `<span>${done} of ${list.length} done</span>` : ''}${streaks}</div>` : ''}
   </section>`;
@@ -548,10 +568,10 @@ function weekDoneCard(d) {
   const mon = addDays(d, -((parse(d).getDay() + 6) % 7)), today = todayISO();
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(day => {
     const tasks = state.days[day]?.tasks ?? [], log = state.habitLog[day];
-    const routine = eventsOn(day).filter(e => !e.yearly);
+    const rest = paused(day), routine = eventsOn(day).filter(e => !e.yearly && (!rest || evDone(day, e.id)));
     const kinds = [
       { done: tasks.filter(t => t.done).length, plan: tasks.length },
-      { done: habitsDoneCount(day), plan: log?.total ?? (day <= today ? habitsOn(day).length : 0) },
+      { done: habitsDoneCount(day), plan: rest ? habitsDoneCount(day) : log?.total ?? (day <= today ? habitsOn(day).length : 0) },
       { done: routine.filter(e => evDone(day, e.id)).length, plan: routine.length },
     ];
     return { day, kinds, done: kinds.reduce((a, k) => a + k.done, 0), plan: kinds.reduce((a, k) => a + k.plan, 0) };
@@ -583,10 +603,12 @@ function renderToday() {
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
     <div class="today-grid">
-      ${tasksCard(d)}
-      <div class="stack today-a">
-        ${habitsMiniCard(d)}
+      <div class="stack">
+        ${tasksCard(d)}
         ${scheduleCard(d)}
+      </div>
+      <div class="stack">
+        ${habitsMiniCard(d)}
         ${goalsMiniCard()}
       </div>
     </div>`;
@@ -596,22 +618,24 @@ function renderToday() {
 function renderHabits() {
   const d = ui.habitDay;
   const today = todayISO();
-  const monday = addDays(d, -((parse(d).getDay() + 6) % 7));
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d));
+  // the last seven days, so yesterday is always one tap away; an older day (picked in the graph) sits in the middle
+  const end = d > addDays(today, -7) ? today : addDays(d, 3);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6)), month = addDays(today, -29);
+  const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d)), graph = habitGraph();
   return `<div class="grid">
     <section class="card">
       ${cardHead(d === today ? 'Daily routine' : fmt(d), `
-        <button class="link" style="background:none;border:0;cursor:pointer" data-act="habit-edit">${ui.habitEdit ? 'Done' : 'Edit'}</button>`)}
+        <button class="link" data-act="habit-edit">${ui.habitEdit ? 'Done' : 'Edit'}</button>`)}
       <div class="week">${week.map(w => `
-        <button class="wday${w === d ? ' sel' : ''}${habitsComplete(w) ? ' full' : ''}${w > today ? ' future' : ''}" data-act="habit-day" data-date="${w}">
+        <button class="wday${w === d ? ' sel' : ''}${habitsCount(w) ? ' full' : ''}" data-act="habit-day" data-date="${w}" aria-label="${fmt(w)}${habitsCount(w) ? ', counts for the streak' : ''}">
           <span>${fmt(w, { weekday: 'short' }).slice(0, 2)}</span><b>${parse(w).getDate()}</b></button>`).join('')}
       </div>
       <div class="habits">
         ${list.map(h => `<div class="row">
           <button class="habit ${habitDone(d, h.id) ? 'done' : ''}${just('h' + h.id)}" style="--hc:${h.color}" data-act="toggle-habit" data-id="${h.id}" data-date="${d}">
             <span class="habit-fill"></span>
-            <span class="grow">${esc(h.title)}${h.timed ? `<span class="habit-timed" title="Takes time: log minutes in Review">${ICON.clock}</span>` : ''}${h.days?.length && h.days.length < 7 ? `<span class="habit-days">${daysLabel(h)}</span>` : ''}</span>
+            <span class="grow"><span data-text="${h.id}">${esc(h.title)}</span>${h.days?.length && h.days.length < 7 ? `<span class="habit-days">${daysLabel(h)}</span>` : ''}</span>
+            <span class="habit-count" title="Done in the last 30 days">${(c => c.plan ? `${c.done} of ${c.plan}` : '')(habitCount(h, month))}</span>
             <span class="habit-check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
           </button>
           ${ui.habitEdit ? `
@@ -619,8 +643,8 @@ function renderHabits() {
             <button class="icon-btn danger" data-act="delete-habit" data-id="${h.id}" title="Delete">${ICON.del}</button>` : ''}
         </div>`).join('')}
       </div>
-      ${!state.habits.length ? '<div class="empty">Add the things you want to do every day.</div>' : ''}
-      ${off.length ? `<div class="muted small habits-off">Not on ${d === today ? 'today' : fmt(d, { weekday: 'long' })}: ${off.map(h => `<button class="chip" data-act="habit-menu" data-id="${h.id}" title="Change, move or delete">${esc(h.title)} · ${daysLabel(h)}</button>`).join(' ')}</div>` : ''}
+      ${state.habits.length ? '<div class="muted small habit-note">Numbers: days done in the last 30.</div>' : '<div class="empty">Add the things you want to do every day.</div>'}
+      ${off.length ? `<div class="muted small habits-off">Not on ${d === today ? 'today' : fmt(d, { weekday: 'long' })}: ${off.map(h => `<button class="chip" data-act="habit-menu" data-id="${h.id}" title="Change, move or delete"><span data-text="${h.id}">${esc(h.title)}</span> · ${daysLabel(h)}</button>`).join(' ')}</div>` : ''}
       <form class="add-task" data-form="add-habit">
         <input type="text" name="title" class="grow" placeholder="New daily habit" autocomplete="off">
         <button class="btn">Add</button>
@@ -629,16 +653,18 @@ function renderHabits() {
 
     <div class="stack">
       ${streakCard()}
+      ${graph.small ? graph.html : ''}
     </div>
   </div>
-  ${habitGraph()}`;
+  ${graph.small ? '' : graph.html}`;
 }
 
 // GitHub-style grid: one square per day, darker blue = more of the routine done.
 function habitGraph() {
   const today = todayISO();
-  const weeks = 26;
-  const thisMonday = addDays(today, -((parse(today).getDay() + 6) % 7));
+  const thisMonday = addDays(today, -dow(today));
+  const first = (Object.keys(state.habitLog).sort()[0] ?? today).slice(0, 8) + '01'; // the month of the first record
+  const weeks = Math.min(26, daysBetween(addDays(first, -dow(first)), thisMonday) / 7 + 1);
   const start = addDays(thisMonday, -7 * (weeks - 1));
   let cols = '', months = '', lastMonth = '';
   for (let w = 0; w < weeks; w++) {
@@ -653,13 +679,13 @@ function habitGraph() {
       const log = state.habitLog[d];
       const ratio = log?.total ? habitsDoneCount(d) / log.total : 0;
       const lvl = ratio >= 1 ? 4 : ratio > 0.66 ? 3 : ratio > 0.33 ? 2 : ratio > 0 ? 1 : 0;
-      cells += `<button class="gcell l${lvl}" data-act="habit-day" data-date="${d}" title="${fmt(d, { day: 'numeric', month: 'short' })}: ${log ? habitsDoneCount(d) + ' of ' + log.total : 'nothing'} done"></button>`;
+      cells += `<button class="gcell l${lvl}" data-act="habit-day" data-date="${d}" title="${fmt(d, { day: 'numeric', month: 'short' })}: ${log ? habitsDoneCount(d) + ' of ' + log.total : 'nothing'} done${paused(d) ? ', paused' : ''}"></button>`;
     }
     cols += `<div class="gcol">${cells}</div>`;
   }
   const fullDays = Object.keys(state.habitLog).filter(habitsComplete).length;
-  return `<section class="card graph-card">
-    ${cardHead('Last 6 months', `<span class="muted small">${fullDays} full ${fullDays === 1 ? 'day' : 'days'}</span>`)}
+  const html = `<section class="card graph-card">
+    ${cardHead(weeks < 26 ? 'Since ' + fmt(first, { month: 'long' }) : 'Last 6 months', `<span class="muted small">${fullDays} full ${fullDays === 1 ? 'day' : 'days'}</span>`)}
     <div class="graph-scroll">
       <div class="graph">
         <div class="gmonths">${months}</div>
@@ -671,6 +697,7 @@ function habitGraph() {
     </div>
     <div class="glegend">Less <span class="gcell l0"></span><span class="gcell l1"></span><span class="gcell l2"></span><span class="gcell l3"></span><span class="gcell l4"></span> More</div>
   </section>`;
+  return { html, small: weeks <= 12 }; // few weeks fit beside the habits, half a year needs the whole width
 }
 
 // Short burst of paper confetti when the whole routine is done.
@@ -699,19 +726,6 @@ function confetti() {
 }
 
 // ---------- Calendar ----------
-// What you logged on a past day, so you can look back and compare.
-function calTimeLog(d) {
-  const items = logItems(d).filter(i => i.spent), slots = activitySlots();
-  if (!items.length) return '';
-  return `<div class="cal-log">
-    <div class="row"><span class="eyebrow grow">Time spent · ${fmtMin(items.reduce((s, i) => s + i.spent, 0))}</span>
-      <button class="chip" data-act="open-review" data-date="${d}">Open review →</button></div>
-    ${items.sort((a, b) => (a.at || '99').localeCompare(b.at || '99')).map(i => `<div class="list-row">
-      <span class="time">${i.at || '—'}</span><span class="dot" style="background:${actColor(i, slots)}"></span>
-      <span class="grow">${esc(i.title)}</span><span class="muted">${fmtMin(i.spent)}</span></div>`).join('')}
-  </div>`;
-}
-
 // Days marked with a heart, newest first, with their photo if there is one.
 function favDaysCard() {
   const favs = Object.keys(state.dayInfo ?? {}).filter(d => state.dayInfo[d].fav).sort().reverse();
@@ -779,7 +793,6 @@ function renderCalendar() {
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
             ${info.fav ? `<span class="cal-fav${just('fav' + d)}" title="Favourite day">${ICON.heart}</span>` : ''}
             ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
-            ${dayTotal(d) ? `<span class="cal-time">${fmtMin(dayTotal(d))}</span>` : ''}
             <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
           </button>`;
         }).join('')}
@@ -805,7 +818,6 @@ function renderCalendar() {
             ${e.holiday ? '<span class="muted small">holiday</span>' : `<button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>`}
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
-        ${calTimeLog(sel)}
         <form class="form-row" data-form="add-event">
           <input type="text" name="title" placeholder="Add to the day" required autocomplete="off">
           ${timePicker()}
@@ -885,18 +897,13 @@ function tpUpdate(tp) {
 // ---------- Goals ----------
 function goalCard(g) {
   const p = g.done ? null : goalHabit(g);
-  return `<section class="card goal${g.photo ? ' has-photo' : ''}"${g.photo ? ` style="--photo:url('${g.photo}')"` : ''}>
+  return `<section class="card goal${g.photo ? ' has-photo' : ''}" data-goal="${g.id}"${g.photo ? ` style="--photo:url('${g.photo}')"` : ''}>
     <div class="row">
       <label class="check grow ${g.done ? 'done' : ''}${just('g' + g.id)}">
         <input type="checkbox" data-act="toggle-goal" data-id="${g.id}" ${g.done ? 'checked' : ''}>
-        <span class="task-title">${esc(g.title)}</span>
+        <span class="task-title" data-text="${g.id}">${esc(g.title)}</span>
       </label>
-      <button class="icon-btn" data-act="rename-goal" data-id="${g.id}" title="Rename">${ICON.edit}</button>
-      ${g.photo ? `<button class="icon-btn" data-act="goal-nophoto" data-id="${g.id}" title="Remove background">${ICON.nophoto}</button>`
-        : `<button class="icon-btn" data-act="goal-photo" data-id="${g.id}" title="Add a background photo">${ICON.photo}</button>`}
-      ${datePicker({ value: g.deadline || '', act: 'goal-deadline', id: g.id, icon: true, right: true })}
-      ${g.done ? '' : `<button class="icon-btn" data-act="move-goal" data-id="${g.id}" title="Move to ${horizon(g) === 'short' ? 'long' : 'short'}-term">⇅</button>`}
-      <button class="icon-btn danger" data-act="delete-goal" data-id="${g.id}" title="Delete">${ICON.del}</button>
+      <button class="icon-btn" data-act="goal-menu" data-id="${g.id}" title="Rename, photo, deadline, move, delete" aria-label="Goal actions">${ICON.more}</button>
     </div>
     ${p ? `<div class="bar"><div data-anim="goal${g.id}" data-to="${p.plan ? Math.round(p.done / p.plan * 100) : 0}"></div></div>` : '<div style="height:12px"></div>'}
     ${!g.done && state.habits.length ? `<div class="goal-habit">
@@ -968,7 +975,7 @@ function renderInbox() {
       <button class="btn">Add</button>
     </form>
     ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item${just('in' + n.id)}">
-        <span class="inbox-text">${esc(n.text)}${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
+        <span class="inbox-text"><span data-text="${n.id}">${esc(n.text)}</span>${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
         <span class="inbox-acts">
           <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
           <button class="chip" data-act="inbox-to" data-to="${tomorrow}" data-id="${n.id}">Tomorrow</button>
@@ -993,117 +1000,11 @@ function renderNotes() {
       <button class="btn">Add</button>
     </form>
     ${notes.length ? `<ol class="note-list">${notes.map(n => `<li class="note-item">
-        <span class="note-text hand">${esc(n.text)}</span>
+        <span class="note-text hand" data-text="${n.id}">${esc(n.text)}</span>
         <span class="note-date muted small">${fmt(n.created, { day: 'numeric', month: 'short' })}</span>
         <button class="icon-btn" data-act="rename-note" data-id="${n.id}" title="Edit">${ICON.edit}</button>
         <button class="icon-btn danger" data-act="delete-note" data-id="${n.id}" title="Delete">${ICON.del}</button>
       </li>`).join('')}</ol>` : '<div class="empty">Nothing yet. The first thing that bothers you goes here.</div>'}
-  </section>`;
-}
-
-// ---------- time log: how long the things you did took ----------
-// A done task keeps it on itself (spent: minutes, at: "HH:MM" start); a habit in habitLog[date].time[id].
-const fmtMin = m => !m ? '0m' : [m >= 60 ? Math.floor(m / 60) + 'h' : '', m % 60 ? (m % 60) + 'm' : ''].filter(Boolean).join(' ');
-const toMin = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
-
-function logItems(date) {
-  const tasks = (state.days[date]?.tasks ?? []).filter(t => t.done)
-    .map(t => ({ kind: 'task', id: t.id, title: t.title, spent: t.spent || 0, at: t.at || '', color: 'var(--accent)' }));
-  const times = state.habitLog[date]?.time ?? {};
-  // only habits marked "takes time" ask for minutes (plus any that already have time logged)
-  const habits = state.habits.filter(h => habitDone(date, h.id) && (h.timed || times[h.id]?.spent))
-    .map(h => ({ kind: 'habit', id: h.id, title: h.title, spent: times[h.id]?.spent || 0, at: times[h.id]?.at || '', color: h.color }));
-  return [...tasks, ...habits];
-}
-function logEntry(date, kind, id) {
-  if (kind === 'task') return findTask(date, id);
-  const log = state.habitLog[date] ??= { done: [], total: habitsOn(date).length };
-  return (log.time ??= {})[id] ??= {};
-}
-// Each activity keeps one chart colour: slots go out in the order activities were first logged (max 6, then "Other").
-function activitySlots() {
-  const slots = {};
-  let n = 0;
-  [...new Set(Object.keys(state.days).concat(Object.keys(state.habitLog)))].sort().forEach(d => logItems(d).forEach(i => {
-    const k = i.title.trim().toLowerCase();
-    if (i.spent && !(k in slots)) slots[k] = n < 6 ? ++n : 0;
-  }));
-  return slots;
-}
-const slotColor = slot => slot ? `var(--s${slot})` : 'var(--s-other)';
-// Colour of a logged item, the same everywhere (list, day strip, calendar, chart).
-const actColor = (i, slots) => { const k = i.title.trim().toLowerCase(); return k in slots ? slotColor(slots[k]) : i.color; };
-// Typed time → minutes: "40" = 40 min, "1:20", "1h 20m", "1.5h" (also год/хв). null = cannot read it.
-function parseDuration(text) {
-  const s = text.trim().toLowerCase().replace(',', '.');
-  if (!s) return 0;
-  let m = s.match(/^(\d+):(\d{1,2})$/);
-  if (m) return Math.min(1440, +m[1] * 60 + +m[2]);
-  if (/^\d+(\.\d+)?$/.test(s)) return Math.min(1440, Math.round(+s));
-  const h = s.match(/(\d+(?:\.\d+)?)\s*(h|г)/), mi = s.match(/(\d+)\s*(m|х)/);
-  return h || mi ? Math.min(1440, Math.round((h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0))) : null;
-}
-const dayTotal = date => logItems(date).reduce((s, i) => s + i.spent, 0);
-
-// How the day's logged time splits between activities.
-function dayStrip(items) {
-  const slots = activitySlots(), spent = items.filter(i => i.spent);
-  return spent.length ? `<div class="log-split">${spent.map(i => `<span style="flex:${i.spent};background:${actColor(i, slots)}" title="${esc(i.title)} · ${fmtMin(i.spent)}"></span>`).join('')}</div>` : '';
-}
-
-function timeLogCard(d) {
-  const items = logItems(d), total = items.reduce((s, i) => s + i.spent, 0), slots = activitySlots();
-  return `<section class="card timelog">
-    ${cardHead('Where the time went', total ? `<span class="hand log-total">${fmtMin(total)}</span>` : '')}
-    ${items.length ? items.map(i => `<div class="log-row${just('log' + i.id)}">
-        <span class="log-dot" style="background:${actColor(i, slots)}"></span>
-        <span class="grow log-title">${esc(i.title)}${i.kind === 'habit' ? ' <span class="muted small">habit</span>' : ''}</span>
-        <input class="log-input hand" data-act="log-set" data-kind="${i.kind}" data-id="${i.id}" value="${i.spent ? fmtMin(i.spent) : ''}" placeholder="min" autocomplete="off" title="Type the time: 40, 1:20 or 1h 20m">
-      </div>`).join('') + dayStrip(items)
-    : '<div class="empty">Nothing ticked off on this day yet. Done tasks and habits that take time show up here, and you type how long each one took.</div>'}
-  </section>`;
-}
-
-function weekChart(d) {
-  const mon = addDays(d, -((parse(d).getDay() + 6) % 7));
-  const days = [0, 1, 2, 3, 4, 5, 6].map(k => addDays(mon, k));
-  const slots = activitySlots(), keyOf = i => i.title.trim().toLowerCase();
-  const cols = days.map(day => {
-    const items = logItems(day).filter(i => i.spent), by = {};
-    items.forEach(i => { const sl = slots[keyOf(i)] ?? 0; by[sl] = (by[sl] || 0) + i.spent; });
-    return { day, by, items, total: items.reduce((a, i) => a + i.spent, 0) };
-  });
-  const total = cols.reduce((s, c) => s + c.total, 0);
-  if (!total) return ''; // nothing logged this week, nothing to show
-  // average over the days of this week that have already started
-  const lastDay = todayISO() < days[6] ? (todayISO() < mon ? mon : todayISO()) : days[6];
-  const avg = Math.round(total / (daysBetween(mon, lastDay) + 1));
-  const lastAvg = Math.round(days.reduce((s, day) => s + dayTotal(addDays(day, -7)), 0) / 7);
-  const pct = lastAvg ? Math.round((avg - lastAvg) / lastAvg * 100) : null;
-  const top = Math.ceil(Math.max(60, ...cols.map(c => c.total)) / 60) * 60; // scale up to whole hours
-  const y = m => (1 - m / top) * 100;
-  const legend = {};
-  cols.forEach(c => c.items.forEach(i => { const sl = slots[keyOf(i)] ?? 0; (legend[sl] ??= { title: sl ? i.title : 'Other', min: 0 }).min += i.spent; }));
-  const order = Object.keys(legend).map(Number).sort((a, b) => (a || 99) - (b || 99));
-  const arrow = up => `<svg viewBox="0 0 24 24"><path d="${up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6'}"/></svg>`;
-
-  return `<section class="card week-chart">
-    ${cardHead('Time this week', `<span class="muted small">${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short' })}</span>`)}
-    <div class="wc-avg"><span><span class="eyebrow">Daily average</span><br><b>${fmtMin(avg)}</b></span>
-      ${pct ? `<span class="wc-delta">${arrow(pct > 0)}${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than last week</span>` : ''}</div>
-    <div class="wc-plot" role="img" aria-label="Logged time per day this week, daily average ${fmtMin(avg)}">
-      <span class="wc-grid" style="top:0"></span><span class="wc-tick" style="top:0">${fmtMin(top)}</span>
-      <span class="wc-grid mid" style="top:50%"></span><span class="wc-tick" style="top:50%">${fmtMin(top / 2)}</span>
-      <span class="wc-tick" style="top:100%">0</span>
-      ${avg ? `<span class="wc-avgline" style="top:${y(avg)}%"></span><span class="wc-tick wc-avgtick" style="top:${y(avg)}%">avg</span>` : ''}
-      ${cols.map((c, ci) => `<button class="wc-col" data-act="rday-set" data-date="${c.day}"
-          title="${fmt(c.day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmtMin(c.total)}${c.items.map(i => '&#10;' + esc(i.title) + ' · ' + fmtMin(i.spent)).join('')}">
-          ${order.filter(sl => c.by[sl]).map((sl, k) => `<span class="wc-seg" style="height:calc(${c.by[sl] / top * 100}% - 2px);background:${slotColor(sl)};animation-delay:${ci * 50 + k * 30}ms"></span>`).join('')}
-        </button>`).join('')}
-    </div>
-    <div class="wc-days">${days.map(day => `<span class="${day === d ? 'sel' : ''}">${fmt(day, { weekday: 'narrow' })}</span>`).join('')}</div>
-    <div class="wc-legend">${order.map(sl => `<div><span class="k"><i style="background:${slotColor(sl)}"></i>${esc(legend[sl].title)}</span><span class="v">${fmtMin(legend[sl].min)}</span></div>`).join('')}</div>
-    <div class="wc-total"><span>Total time</span><b>${fmtMin(total)}</b></div>
   </section>`;
 }
 
@@ -1113,7 +1014,6 @@ const rating = r => r.rating ?? r.mood ?? 0;
 const ratingWord = v => !v ? 'Not rated' : v <= 1 ? 'Rough' : v <= 2 ? 'Meh' : v <= 3 ? 'Okay' : v <= 4 ? 'Good' : 'Great';
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 
-// Simple rules for now; later Claude writes smarter advice into the "From Claude" box.
 // The day's routine (calendar) and habits in one card. Done ones collapse into a line of chips
 // (tap to untick); what did not happen gets a tick box and a "Why not?" that opens a line to write on.
 function dayCheckCard(d) {
@@ -1125,16 +1025,16 @@ function dayCheckCard(d) {
     ...hs.map(h => ({ title: h.title, done: habitDone(d, h.id), act: 'toggle-habit', id: h.id, why: habitWhy(d, h.id), whyAttr: 'data-hwhy', habit: true })),
   ];
   const done = items.filter(x => x.done), left = items.filter(x => !x.done);
-  const whyOpen = x => x.why || ui.whyFor === x.id;
+  const whyOpen = x => x.why || ui.whyFor === x.id, rest = paused(d);
   return `<section class="card routine">
-    ${cardHead('Your day', `<span class="muted small">${done.length} of ${items.length} done</span>`)}
+    ${cardHead('Your day', `<span class="muted small">${rest ? 'Paused · ' : ''}${done.length} of ${items.length} done</span>`)}
     ${left.map(x => `<div class="routine-item">
       <div class="list-row">
         <label class="check ev-check${just((x.habit ? 'h' : 'e' + d) + x.id)}" title="Done">
           <input type="checkbox" data-act="${x.act}" data-date="${d}" data-id="${x.id}"></label>
         ${x.time ? `<span class="time">${esc(x.time)}</span>` : ''}
         <span class="grow">${esc(x.title)}${x.habit ? ' <span class="muted small">habit</span>' : ''}</span>
-        ${whyOpen(x) ? '' : `<button class="why-btn hand" data-act="why-open" data-id="${x.id}">Why not?</button>`}
+        ${whyOpen(x) || rest ? '' : `<button class="why-btn hand" data-act="why-open" data-id="${x.id}">Why not?</button>`}
       </div>
       ${whyOpen(x) ? `<input class="why-input hand" ${x.whyAttr}="${x.id}" placeholder="Why not?" value="${esc(x.why)}" autocomplete="off">` : ''}
     </div>`).join('')}
@@ -1151,11 +1051,31 @@ function weekNote(d) {
   </section>` : '';
 }
 
+// Until 27 Dec 2026 Review asked these three; days that have answers still show them.
+const OLD_QUESTIONS = [['good', 'What went well?'], ['wrong', 'What went wrong?'], ['change', 'What would you change?']];
+
+// The stars of the last four weeks, one column per day. Tap a column to open that day.
+function moodCard(d) {
+  const days = Array.from({ length: 28 }, (_, i) => addDays(todayISO(), i - 27)).map(day => ({ day, v: rating(state.reviews[day] ?? {}) }));
+  const rated = days.filter(x => x.v);
+  if (rated.length < 3) return ''; // two days are not a picture yet
+  const avg = rated.reduce((a, x) => a + x.v, 0) / rated.length;
+  return `<section class="card mood-card">
+    ${cardHead('How the days felt', `<span class="muted small">${avg.toFixed(1)} on average, ${rated.length} days</span>`)}
+    <div class="mc-plot">
+      <span class="mc-line" style="bottom:100%"><i>5</i></span><span class="mc-line avg" style="bottom:${avg / 5 * 100}%"><i>avg</i></span>
+      ${days.map(x => { const label = `${fmt(x.day, { weekday: 'short', day: 'numeric', month: 'short' })}: ${x.v ? x.v + ' of 5' : 'not rated'}`;
+        return `<button class="mc-col${x.day === d ? ' sel' : ''}" data-act="rday-set" data-date="${x.day}" title="${label}" aria-label="${label}">${x.v ? `<i style="height:${x.v / 5 * 100}%"></i>` : ''}</button>`; }).join('')}
+    </div>
+    <div class="mc-days muted"><span>${short(days[0].day)}</span><span>${short(days[13].day)}</span><span>Today</span></div>
+  </section>`;
+}
+
 function renderReview() {
   const d = ui.reviewDay;
   const r = review(d);
-  const field = (n, key, label, ph) => `<div class="q">
-    <label for="f-${key}"><span class="q-n">${n}</span>${label}</label>
+  const field = (key, label, ph = '') => `<div class="q">
+    <label for="f-${key}">${label}</label>
     <textarea id="f-${key}" class="lined hand" data-field="${key}" placeholder="${ph}">${esc(r[key])}</textarea></div>`;
 
   const v = rating(r);
@@ -1169,7 +1089,7 @@ function renderReview() {
         </div>
         <div class="row">${favBtn(d)}${dateNav(d, 'rday')}</div>
       </div>
-      <label class="q-label"><span class="q-n">01</span>How did the day feel?</label>
+      <div class="q-label">How did the day feel?</div>
       <div class="rate">
         <div class="stars" role="slider" tabindex="0" aria-label="Rate the day" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${v}" data-rating="${v}">
           <div class="stars-row">${STAR.repeat(5)}</div>
@@ -1181,12 +1101,11 @@ function renderReview() {
     </section>
     ${dayCheckCard(d)}
     <section class="card journal">
-      ${field('02', 'good', 'What went well?', 'write freely…')}
-      ${field('03', 'wrong', 'What went wrong?', 'just what happened…')}
-      ${field('04', 'change', 'What would you change?', 'be honest, not harsh…')}
+      ${field('note', 'What mattered today?', 'a word or a page, or nothing…')}
+      ${OLD_QUESTIONS.filter(([key]) => r[key]?.trim()).map(([key, label]) => field(key, label)).join('')}
       <label class="check ready-check${just('ready' + d)}">
         <input type="checkbox" data-act="review-ready" ${r.ready ? 'checked' : ''}>
-        <span>I've written about my day. Claude can look at it.</span>
+        <span>Claude, look at my day. <span class="muted">Works without writing too.</span></span>
       </label>
       ${r.ready && !r.claude?.trim() ? (botLink(d)
         ? `<div class="ready-hint hand">Claude will look at your day in a few minutes and send the advice to Telegram; it also shows up here. (Your PC needs the Habby bot running. Nothing after 10 min? <a href="${botLink(d)}" target="_blank" rel="noopener">Ask the bot yourself</a>.)</div>`
@@ -1201,30 +1120,11 @@ function renderReview() {
         <textarea class="lined hand" data-field="claude">${esc(r.claude)}</textarea>
       </section>` : ''}
       ${weekNote(d)}
-      ${timeLogCard(d)}
       ${weekDoneCard(d)}
-      ${weekChart(d)}
+      ${moodCard(d)}
     </div>
   </div>`;
 }
-
-// ---------- focus timer: on a task (today) or a habit that takes time; Stop adds the minutes to it ----------
-// Kept per device in localStorage, so a reload or closed tab does not lose the running timer.
-const FOCUS = 'habby-focus';
-const focusNow = () => JSON.parse(localStorage.getItem(FOCUS) || 'null');
-const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-function renderFocus() {
-  const f = focusNow();
-  document.body.classList.toggle('focusing', !!f);
-  let bar = document.querySelector('.focus-bar');
-  if (!f) return bar?.remove();
-  if (!bar) document.body.append(bar = Object.assign(document.createElement('div'), { className: 'focus-bar' }));
-  bar.innerHTML = `<span class="focus-dot"></span><span class="focus-title">${esc(f.title)}</span>
-    <b class="focus-time">${clock(Date.now() - f.start)}</b>
-    <button class="toast-btn" data-act="focus-stop">Stop</button><button class="toast-btn" data-act="focus-cancel" title="Discard" aria-label="Discard timer">✕</button>`;
-}
-setInterval(() => { const f = focusNow(), el = document.querySelector('.focus-time'); if (f && el) el.textContent = clock(Date.now() - f.start); }, 1000);
-addEventListener('storage', e => { if (e.key === FOCUS) renderFocus(); }); // another tab started or stopped it
 
 // ---------- render ----------
 const PAGES = { today: renderToday, habits: renderHabits, inbox: renderInbox, plan: renderPlan, review: renderReview };
@@ -1239,7 +1139,7 @@ function render() {
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
   // A half-written form (a task, an event…) is put back as it was, whatever caused the redraw.
   const page = document.getElementById('page'), active = document.activeElement, forms = () => [...page.querySelectorAll('form[data-form]')];
-  const drafts = forms().filter(f => f.querySelector('input[type="text"]')?.value.trim()), key = f => JSON.stringify({ ...f.dataset });
+  const drafts = forms().filter(f => f.dataset.form === 'pause' || f.querySelector('input[type="text"]')?.value.trim()), key = f => JSON.stringify({ ...f.dataset });
   page.innerHTML = PAGES[ui.tab]();
   for (const f of drafts) {
     forms().find(x => key(x) === key(f))?.replaceWith(f);
@@ -1250,7 +1150,6 @@ function render() {
   // the habit graph is wider than a phone: start at the newest weeks, not the oldest
   document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   runAnims();
-  renderFocus();
   ui.just = null;
 }
 
@@ -1288,9 +1187,34 @@ function route() {
 }
 
 // ---------- actions (buttons and checkboxes) ----------
-function ask(label, current = '') {
-  const v = prompt(label, current);
-  return v === null ? null : v.trim();
+// Rename in place: the text becomes a field. Enter or leaving it saves, Esc keeps the old text.
+// `find` looks the item up when saving, because a sync may have replaced the data meanwhile.
+let editing = false, missedRender = false; // a sync that arrives while you type is shown when you finish
+function editText(id, key, find) {
+  const text = document.querySelector(`[data-text="${id}"]`), item = find();
+  if (!text || !item) return;
+  const box = text.closest('button') ?? text, was = item[key];
+  const f = Object.assign(document.createElement('textarea'), { className: 'inline-edit', rows: 1, value: was });
+  f.setAttribute('aria-label', 'New text');
+  const fit = () => { f.style.height = 'auto'; f.style.height = f.scrollHeight + 'px'; };
+  const end = ok => {
+    if (!editing) return;
+    editing = false;
+    const v = f.value.replace(/\s+/g, ' ').trim(), it = find();
+    if (ok && v && v !== was && it) { it[key] = v; text.textContent = v; save(); }
+    f.replaceWith(box); // not a redraw: it would swallow the click that ended the edit
+    if (missedRender) { missedRender = false; render(); }
+  };
+  f.oninput = fit;
+  f.onblur = () => end(true);
+  f.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation();
+    end(e.key === 'Enter'); render();
+  };
+  editing = true;
+  box.replaceWith(f);
+  fit(); f.focus(); f.select();
 }
 
 const actions = {
@@ -1365,16 +1289,8 @@ const actions = {
     t.done = t.subtasks.every(s => s.done); // main task is done when all subtasks are
     commit();
   },
-  'rename-task'(el) {
-    const t = findTask(ui.day, el.dataset.id);
-    const v = ask('Rename task', t.title);
-    if (v) { t.title = v; commit(); }
-  },
-  'rename-sub'(el) {
-    const s = findTask(ui.day, el.dataset.id).subtasks.find(s => s.id === el.dataset.sub);
-    const v = ask('Rename subtask', s.title);
-    if (v) { s.title = v; commit(); }
-  },
+  'rename-task'(el) { const { id } = el.dataset, d = ui.day; editText(id, 'title', () => findTask(d, id)); },
+  'rename-sub'(el) { const { id, sub } = el.dataset, d = ui.day; editText(sub, 'title', () => findTask(d, id)?.subtasks.find(s => s.id === sub)); },
   'inbox-to'(el) { inboxTo(el.dataset.id, el.dataset.to); },
   'inbox-menu'(el) {
     const id = el.dataset.id;
@@ -1387,11 +1303,7 @@ const actions = {
     state.inbox = state.inbox.filter(x => x !== n);
     commit();
   },
-  'rename-inbox'(el) {
-    const n = state.inbox.find(n => n.id === el.dataset.id);
-    const v = ask('Edit', n.text);
-    if (v) { n.text = v; commit(); }
-  },
+  'rename-inbox'(el) { const { id } = el.dataset; editText(id, 'text', () => state.inbox.find(x => x.id === id)); },
   'delete-inbox'(el) {
     state.inbox = state.inbox.filter(n => n.id !== el.dataset.id);
     commit();
@@ -1405,28 +1317,6 @@ const actions = {
     commit();
   },
   reload() { location.reload(); },
-  'focus-start'(el) {
-    const { kind, id, date } = el.dataset;
-    const title = kind === 'task' ? findTask(date, id)?.title : state.habits.find(h => h.id === id)?.title;
-    if (!title) return;
-    localStorage.setItem(FOCUS, JSON.stringify({ kind, id, date, title, start: Date.now() }));
-    renderFocus();
-  },
-  'focus-cancel'() { localStorage.removeItem(FOCUS); renderFocus(); },
-  'focus-stop'() {
-    const f = focusNow(), min = Math.round((Date.now() - (f?.start ?? Date.now())) / 60000);
-    localStorage.removeItem(FOCUS);
-    if (!f) return renderFocus();
-    if (min < 1) { toast('Less than a minute, nothing logged', 2500); return renderFocus(); }
-    const at = new Date(f.start).toTimeString().slice(0, 5);
-    const item = f.kind === 'task' ? findTask(f.date, f.id)
-      : f.date && state.habits.some(h => h.id === f.id) && (((state.habitLog[f.date] ??= { done: [], total: habitsOn(f.date).length }).time ??= {})[f.id] ??= {});
-    if (!item) { toast('That item is gone, nothing logged', 2500); return renderFocus(); }
-    item.spent = (item.spent || 0) + min;
-    item.at ??= at;
-    toast(`Logged ${fmtMin(min)} on ${esc(f.title)}`, 3500);
-    commit();
-  },
   'task-menu'(el) { openTaskMenu(el.closest('.task-head')); },
   'sub-add'(el) { ui.subFor = el.dataset.id; render(); document.querySelector(`.add-sub[data-id="${el.dataset.id}"] input`)?.focus(); },
   'repeat-task'(el) { // this task becomes the first of a repeating series
@@ -1452,18 +1342,9 @@ const actions = {
     t.subtasks = t.subtasks.filter(s => s.id !== el.dataset.sub);
     commit();
   },
-  'no-copy'() { (state.days[ui.day] ??= { tasks: [] }).noCopy = true; commit(); },
-  'copy-day'(el) {
-    const copy = state.days[el.dataset.from].tasks.map(t => ({
-      ...newTask(t.title),
-      subtasks: t.subtasks.map(s => ({ id: uid(), title: s.title, done: false })),
-    }));
-    dayTasks(ui.day).push(...copy);
-    commit();
-  },
-
   'toggle-habit'(el) {
     const date = el.dataset.date, id = el.dataset.id;
+    if (date > todayISO()) return;
     const wasComplete = habitsComplete(date);
     const log = (state.habitLog[date] ??= { done: [], total: 0 });
     log.done = log.done.includes(id) ? log.done.filter(x => x !== id) : [...log.done, id];
@@ -1474,11 +1355,9 @@ const actions = {
   },
   'habit-day'(el) { ui.habitDay = el.dataset.date; render(); },
   'habit-edit'() { ui.habitEdit = !ui.habitEdit; render(); },
-  'rename-habit'(el) {
-    const h = state.habits.find(h => h.id === el.dataset.id);
-    const v = ask('Rename habit', h.title);
-    if (v) { h.title = v; commit(); }
-  },
+  'rename-habit'(el) { const { id } = el.dataset; editText(id, 'title', () => state.habits.find(x => x.id === id)); },
+  'pause-add'() { ui.pauseAdd = !ui.pauseAdd; render(); },
+  'delete-pause'(el) { state.pauses = state.pauses.filter(p => p.id !== el.dataset.id); commit(); },
   'habit-menu'(el) { openHabitMenu(el); }, // habits not planned on the shown day: open their menu with a tap
   // choose the weekdays of a habit; all seven (or none) = every day
   'habit-wday'(el) {
@@ -1486,14 +1365,7 @@ const actions = {
     const days = new Set(h.days?.length ? h.days : [0, 1, 2, 3, 4, 5, 6]);
     if (days.has(k)) { if (days.size > 1) days.delete(k); } else days.add(k);
     if (days.size === 7) delete h.days; else h.days = [...days].sort();
-    const log = state.habitLog[todayISO()]; // today's plan changed, so its total does too
-    if (log) log.total = habitsOn(todayISO()).length;
     el.closest('.hm-days').querySelectorAll('button').forEach(b => b.classList.toggle('on', !h.days || h.days.includes(+b.dataset.k)));
-    commit();
-  },
-  'habit-timed'(el) {
-    const h = state.habits.find(h => h.id === el.dataset.id);
-    if (h.timed) delete h.timed; else h.timed = true;
     commit();
   },
   'move-habit'(el) {
@@ -1505,6 +1377,8 @@ const actions = {
   'delete-habit'(el) {
     const h = state.habits.find(h => h.id === el.dataset.id);
     state.habits = state.habits.filter(x => x.id !== h.id);
+    const log = state.habitLog[todayISO()];
+    if (log) log.done = log.done.filter(id => id !== h.id); // its tick must not stand in for another habit
     commit();
   },
 
@@ -1594,11 +1468,7 @@ const actions = {
   },
 
   'toggle-goal'(el) { const g = state.goals.find(g => g.id === el.dataset.id); g.done = !g.done; ui.just = 'g' + g.id; commit(); },
-  'rename-note'(el) {
-    const n = state.notes.find(n => n.id === el.dataset.id);
-    const v = ask('Edit note', n.text);
-    if (v) { n.text = v; commit(); }
-  },
+  'rename-note'(el) { const { id } = el.dataset; editText(id, 'text', () => state.notes.find(x => x.id === id)); },
   'delete-note'(el) {
     state.notes = state.notes.filter(n => n.id !== el.dataset.id);
     commit();
@@ -1606,7 +1476,7 @@ const actions = {
   'goal-photo'(el) {
     ui.photoGoal = el.dataset.id;
     // the crop frame takes the banner's shape on this screen (photo cards are 190px tall)
-    ui.photoRatio = Math.min(4, Math.max(1.6, el.closest('.goal').getBoundingClientRect().width / 190));
+    ui.photoRatio = Math.min(4, Math.max(1.6, document.querySelector(`.goal[data-goal="${el.dataset.id}"]`).getBoundingClientRect().width / 190));
     document.getElementById('goal-file').click();
   },
   'toggle-fav'(el) {
@@ -1617,11 +1487,16 @@ const actions = {
   'day-photo'(el) { ui.photoDay = el.dataset.date; document.getElementById('day-file').click(); },
   'day-nophoto'(el) { delete state.dayInfo[el.dataset.date].photo; commit(); },
   'goal-nophoto'(el) { delete state.goals.find(g => g.id === el.dataset.id).photo; commit(); },
-  'rename-goal'(el) {
-    const g = state.goals.find(g => g.id === el.dataset.id);
-    const v = ask('Rename goal', g.title);
-    if (v) { g.title = v; commit(); }
+  'goal-menu'(el) {
+    const id = el.dataset.id, g = state.goals.find(g => g.id === id);
+    openMenu(el, `<button data-act="rename-goal" data-id="${id}">${ICON.edit}Rename</button>
+      ${g.photo ? `<button data-act="goal-nophoto" data-id="${id}">${ICON.nophoto}Remove the photo</button>`
+        : `<button data-act="goal-photo" data-id="${id}">${ICON.photo}Add a background photo</button>`}
+      ${datePicker({ value: g.deadline || '', act: 'goal-deadline', id, placeholder: 'Set a deadline' })}
+      ${g.done ? '' : `<button data-act="move-goal" data-id="${id}">${horizon(g) === 'short' ? ICON.next : ICON.prev}Move to ${horizon(g) === 'short' ? 'long' : 'short'}-term</button>`}
+      <button class="danger" data-act="delete-goal" data-id="${id}">${ICON.del}Delete</button>`);
   },
+  'rename-goal'(el) { const { id } = el.dataset; editText(id, 'title', () => state.goals.find(x => x.id === id)); },
   'goal-add'(el) {
     ui.goalAdd = ui.goalAdd === el.dataset.h ? null : el.dataset.h;
     render();
@@ -1650,12 +1525,12 @@ document.addEventListener('click', e => {
   if (!el || el.tagName === 'INPUT' && el.type === 'date') return;
   const fn = actions[el.dataset.act];
   if (!fn) return;
-  const before = el.dataset.act.startsWith('delete-') ? JSON.stringify(state) : null;
+  const before = el.dataset.act.startsWith('delete-') || el.dataset.act === 'inbox-note' ? JSON.stringify(state) : null;
   const result = fn(el);
   if (before && before !== JSON.stringify(state)) {
     lastDelete = { before, after: JSON.stringify(state) };
     const ev = el.dataset.act === 'delete-event' && state.events.find(x => x.id === el.dataset.id); // still there = only this day went
-    toast(`${el.dataset.act === 'delete-repeat' ? 'Stopped repeating' : ev ? `Removed from ${fmt(el.dataset.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Deleted'} <button class="toast-btn" data-act="undo">Undo</button>${ev ? `<button class="toast-btn" data-act="delete-event-all" data-id="${ev.id}">Delete ${repeats(ev)}</button>` : ''}`);
+    toast(`${el.dataset.act === 'delete-repeat' ? 'Stopped repeating' : el.dataset.act === 'inbox-note' ? 'Moved to Notes' : ev ? `Removed from ${fmt(el.dataset.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Deleted'} <button class="toast-btn" data-act="undo">Undo</button>${ev ? `<button class="toast-btn" data-act="delete-event-all" data-id="${ev.id}">Delete ${repeats(ev)}</button>` : ''}`);
   }
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
@@ -1715,8 +1590,6 @@ function openHabitMenu(el) {
   const m = document.createElement('div');
   m.className = 'habit-menu';
   m.innerHTML = `<button data-act="rename-habit" data-id="${id}">${ICON.edit}Rename</button>
-    ${state.habits[i].timed ? `<button data-act="focus-start" data-kind="habit" data-id="${id}" data-date="${todayISO()}">${ICON.play}Start focus timer</button>` : ''}
-    <button data-act="habit-timed" data-id="${id}">${ICON.clock}${state.habits[i].timed ? "Doesn't take time" : 'Takes time (log minutes)'}</button>
     <div class="hm-days" title="Which days this habit is for">${WD.map((w, k) => `<button class="keep${!state.habits[i].days?.length || state.habits[i].days.includes(k) ? ' on' : ''}" data-act="habit-wday" data-id="${id}" data-k="${k}">${w.slice(0, 2)}</button>`).join('')}</div>
     ${i > 0 ? `<button data-act="move-habit" data-id="${id}" data-step="-1">${ICON.up}Move up</button>` : ''}
     ${i < state.habits.length - 1 ? `<button data-act="move-habit" data-id="${id}" data-step="1">${ICON.down}Move down</button>` : ''}
@@ -1743,8 +1616,7 @@ function openTaskMenu(el) {
   const rule = t.rep && state.repeats?.find(x => x.id === t.rep), d = parse(ui.day), next = addDays(todayISO(), 1);
   const m = document.createElement('div');
   m.className = 'habit-menu';
-  m.innerHTML = `${ui.day === todayISO() && !t.done ? `<button data-act="focus-start" data-kind="task" data-id="${id}" data-date="${ui.day}">${ICON.play}Start focus timer</button>` : ''}
-    <button data-act="sub-add" data-id="${id}">${ICON.plus}Add subtask</button>
+  m.innerHTML = `<button data-act="sub-add" data-id="${id}">${ICON.plus}Add subtask</button>
     <button data-act="rename-task" data-id="${id}">${ICON.edit}Rename</button>
     ${t.done ? '' : `${ui.day === next ? '' : `<button data-act="move-task" data-id="${id}" data-to="${next}">${ICON.next}Move to tomorrow</button>`}
     ${datePicker({ act: 'task-date', id, placeholder: 'Move to another day', clear: false })}
@@ -1828,6 +1700,7 @@ document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act=
 document.addEventListener('change', e => {
   const act = e.target.dataset.act;
   if (act === 'goal-deadline') {
+    closeHabitMenu();
     state.goals.find(g => g.id === e.target.dataset.id).deadline = e.target.value || null;
     return commit();
   }
@@ -1837,11 +1710,6 @@ document.addEventListener('change', e => {
     return commit();
   }
   if (act === 'task-time') { closeHabitMenu(); return setTaskTime(ui.day, e.target.dataset.id, e.target.value); }
-  if (act === 'log-set') {
-    const m = parseDuration(e.target.value), entry = logEntry(ui.reviewDay, e.target.dataset.kind, e.target.dataset.id);
-    if (m !== null) { entry.spent = m; ui.just = 'log' + e.target.dataset.id; }
-    return commit(); // a value it cannot read just goes back to the saved one
-  }
   if (!e.target.value) return;
   if (act === 'inbox-date') return inboxTo(e.target.dataset.id, e.target.value);
   if (act === 'task-date') { closeHabitMenu(); return moveTask(e.target.dataset.id, e.target.value); }
@@ -1942,7 +1810,12 @@ const forms = {
   },
   'add-habit'(f) {
     const v = f.title.value.trim();
-    if (v) state.habits.push({ id: uid(), title: v, color: HABIT_COLORS[state.habits.length % HABIT_COLORS.length] });
+    if (v) state.habits.push({ id: uid(), title: v, created: todayISO(), color: HABIT_COLORS[state.habits.length % HABIT_COLORS.length] });
+  },
+  pause(f) {
+    const [from, to] = [f.from.value, f.to.value].sort();
+    (state.pauses ??= []).push({ id: uid(), from, to });
+    ui.pauseAdd = false;
   },
   'add-inbox'(f) {
     const v = f.title.value.trim();
@@ -1959,8 +1832,13 @@ const forms = {
   },
 };
 
-// Escape closes the subtask box opened from a task's menu.
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.closest?.('.add-sub')) { ui.subFor = null; render(); } });
+// Escape closes an open menu or picker, or the subtask box opened from a task's menu.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  closeHabitMenu();
+  document.querySelectorAll('.tp.open, .dp.open').forEach(x => x.classList.remove('open'));
+  if (e.target.closest?.('.add-sub')) { ui.subFor = null; render(); }
+});
 document.addEventListener('submit', e => {
   const f = e.target;
   const fn = forms[f.dataset.form];
@@ -1983,7 +1861,7 @@ function findAll(text) {
   if (q.length < 2) return out;
   const add = (kind, to, date, ...texts) => { const hit = texts.find(t => t && norm(t).includes(q)); if (hit) out.push({ kind, to, date, text: hit }); };
   for (const [d, day] of Object.entries(state.days)) for (const t of day.tasks) add('Task', 'today', d, t.title, ...t.subtasks.map(s => s.title));
-  for (const [d, r] of Object.entries(state.reviews)) for (const k of ['good', 'wrong', 'change', 'claude']) add(k === 'claude' ? 'Claude' : 'Review', 'review', d, r[k]);
+  for (const [d, r] of Object.entries(state.reviews)) for (const k of ['note', 'good', 'wrong', 'change', 'claude']) add(k === 'claude' ? 'Claude' : 'Review', 'review', d, r[k]);
   for (const e of state.events) add('Calendar', 'calendar', e.date, e.title, e.alt?.title);
   for (const n of state.notes ?? []) add('Note', 'inbox', n.created, n.text);
   for (const n of state.inbox ?? []) add('Inbox', 'inbox', n.created, n.text);

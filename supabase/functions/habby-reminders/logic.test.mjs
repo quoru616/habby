@@ -70,6 +70,17 @@ console.log('logic ok');
   console.log('habit days ok');
 }
 
+// a pause (holiday, illness): no habits, no routine, only the review nudge; the day after it all is back
+{
+  const d = { habits: [{ id: 'a', title: 'Read' }], habitLog: {}, events: [{ id: 'm', date: '2026-12-07', title: 'Math', weekly: true }], pauses: [{ id: 'p', from: '2026-12-10', to: '2026-12-14' }] };
+  const said = x => dashboardMessages(d, x, '21:30')[0];
+  assert.ok(!/Read|Math/.test(said('2026-12-14')) && said('2026-12-14').includes('Review'));
+  assert.ok(said('2026-12-15').includes('Read') && !dashboardMessages(d, '2026-12-10', '08:00')[0].includes('Read'));
+  d.reviews = { '2026-12-14': { note: 'Rested' } };
+  assert.equal(dashboardMessages(d, '2026-12-14', '21:30').length, 0);
+  console.log('pause ok');
+}
+
 // Repeating tasks: weekly on the same weekday, monthly on the 31st falls on the last day of short months
 {
   const { tasksOn, dashboardMessages } = await import('./logic.js');
