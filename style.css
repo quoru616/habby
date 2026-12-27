@@ -436,17 +436,22 @@ h2.eyebrow { font-size: 11.5px; }
 textarea.inline-edit { flex: 1; width: auto; min-width: 0; min-height: 0; resize: none; overflow: hidden; padding: 6px 10px; border-color: var(--accent); font-weight: 500; }
 .pills .inline-edit { flex: 1 1 100%; }
 .streak-num { font: 500 64px/1 var(--serif); }
-.streak-row { display: flex; align-items: center; gap: 14px; padding: 4px 0; color: var(--muted); }
-.streak-row + .streak-row { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
-.streak-row > svg { width: 60px; height: 60px; }
-.streak-row .streak-num { color: var(--text); font-size: 52px; }
-/* streak icons: a cherry flower for days, a dumbbell for the gym */
+.streak-row { display: flex; align-items: center; gap: 12px; color: var(--muted); line-height: 1.35; }
+.streak-row + .streak-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.streak-row > svg { width: 34px; height: 34px; }
+.streak-row .streak-num { color: var(--text); font-size: 30px; min-width: 34px; flex: none; text-align: center; }
+/* streak icons: a cherry flower for days, a dumbbell for the gym, a book for reading */
 :root { --petal: #eaa0b8; --petal-line: #b4506f; }
 [data-theme="dark"] { --petal: #d9809f; --petal-line: #ffc9d9; }
 .petal { fill: transparent; stroke: currentColor; stroke-width: 1; }
 .bb rect { fill: var(--card); stroke: currentColor; stroke-width: .9; }
 .bb .bar { stroke-width: 2; }
 .bb .shine { stroke: none; }
+.book path { fill: none; stroke: currentColor; stroke-width: 1.2; }
+.book .words { stroke-width: .9; }
+.lit > .book .cover { fill: var(--s1); stroke: var(--s1); }
+.lit > .book .page { fill: var(--card); stroke: var(--text); }
+.lit > .book .words { stroke: var(--s1); }
 .stamen { stroke: currentColor; stroke-width: .9; }
 .heart { fill: currentColor; stroke: none; }
 .lit > svg .petal { fill: var(--petal); stroke: var(--petal-line); }

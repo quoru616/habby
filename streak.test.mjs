@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const src = fs.readFileSync(new URL('app.js', import.meta.url), 'utf8');
 const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
 const code = cut('const habitOn =', 'const WD') + cut('const habitDay =', '// habitLog[date].why') + cut('const habitsNeeded', 'function habitCount') + cut('function habitCount', '// Gym streak') + cut('// How many of the', 'function habitsComplete') + cut('// Gym streak', 'function eventsOn')
-  + cut('function eventsOn', '// Main holidays') + 'const evDone = (date, id) => !!state.eventLog?.[date]?.[id]?.done; return { ...gymSessions(), days: streak(), count: habits => state.habits.map(h => Object.values(habitCount(h, "2026-12-01")).join("/")) };';
+  + cut('function eventsOn', '// Main holidays') + 'const evDone = (date, id) => !!state.eventLog?.[date]?.[id]?.done; return { ...gymSessions(), read: readSessions(), days: streak(), count: habits => state.habits.map(h => Object.values(habitCount(h, "2026-12-01")).join("/")) };';
 const addDays = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10);
 const gym = (state, today) => new Function('state', 'addDays', 'todayISO', 'norm', code)(
   { days: {}, events: [], habits: [], habitLog: {}, ...state }, addDays, () => today, s => s.trim().toLowerCase());
@@ -46,4 +46,8 @@ assert.equal(days({ 14: 'abc', 15: 'a', 16: 'b', 17: 'bc' }, 17), 1); // two mis
 assert.equal(days({ 14: 'abc', 17: 'a' }, 17), 0); // 15 and 16 without any ticks
 assert.equal(days({ 14: 'abc', 17: 'a' }, 17, { pauses: [{ id: 'p', from: '2026-12-15', to: '2026-12-16' }] }), 1); // paused, and today is still open
 assert.deepEqual(gym({ habits: [three[0], { ...three[1], created: '2026-12-16' }], habitLog: did({ 14: 'a', 16: 'b', 17: 'a' }), pauses: [{ from: '2026-12-15', to: '2026-12-15' }] }, '2026-12-17').count(), ['2/3', '1/1']);
+// Reading: any habit that starts with "Read"; one missed day is forgiven, two end it
+const read = (o, today) => gym({ habits: [{ id: 'a', title: 'Read 20 pages' }, { id: 'b', title: 'Ready bag' }], habitLog: did(o) }, '2026-12-' + today).read;
+assert.equal(read({ 14: 'a', 15: 'b', 16: 'a', 17: 'a' }, 17).run, 3);
+assert.deepEqual([read({ 14: 'a', 17: 'b' }, 18).run, read({ 14: 'a', 15: 'a' }, 16).waiting], [0, true]);
 console.log('streak ok');

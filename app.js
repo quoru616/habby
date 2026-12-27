@@ -244,20 +244,24 @@ function habitCount(h, from) {
   return { done, plan };
 }
 
-// Gym streak: sessions in a row, not days. A session is anything named exactly "Gym": a calendar item, a habit or a task,
-// ticked in any of those places. Rest days (and days removed with ×) are skipped; a planned session left unticked ends the run.
-function gymSessions() {
-  const isGym = x => norm(x.title) === 'gym', habits = state.habits.filter(isGym), today = todayISO();
-  const days = [...state.events.filter(isGym).map(e => e.date), ...Object.keys(state.habitLog), ...Object.keys(state.days)].sort();
+// Gym streak: sessions in a row, not days. A session is anything whose name fits: a calendar item, a habit or a task,
+// ticked in any of those places. Rest days (and days removed with ×) are skipped; `ends` planned ones in a row left unticked end the run.
+const gymSessions = () => sessions(x => norm(x.title) === 'gym', 1);
+// Reading: the same, for names that start with "Read" ("Read", "Read 20 pages", "Reading"). Daily, so one missed day is forgiven.
+const readSessions = () => sessions(x => /^read(ing)?\b/i.test(x.title.trim()), 2);
+function sessions(fits, ends) {
+  const habits = state.habits.filter(fits), today = todayISO();
+  const days = [...state.events.filter(fits).map(e => e.date), ...Object.keys(state.habitLog), ...Object.keys(state.days)].sort();
   const list = [];
-  let run = 0, best = 0, known = habits.length > 0 || state.events.some(isGym), waiting = false;
+  let run = 0, best = 0, missed = 0, known = habits.length > 0 || state.events.some(fits), waiting = false;
   for (let d = days[0]; d && d <= today; d = addDays(d, 1)) {
-    const ev = eventsOn(d).filter(isGym);
-    const done = ev.some(e => evDone(d, e.id)) || habits.some(h => habitDone(d, h.id)) || !!state.days[d]?.tasks.some(t => isGym(t) && t.done);
+    const ev = eventsOn(d).filter(fits);
+    const done = ev.some(e => evDone(d, e.id)) || habits.some(h => habitDone(d, h.id)) || !!state.days[d]?.tasks.some(t => fits(t) && t.done);
     if (!done && !ev.length && !habits.some(h => habitOn(h, d))) continue;
     if (!done && paused(d)) continue;
     if (!done && d === today) { waiting = true; continue; } // still time to go
-    run = done ? run + 1 : 0;
+    missed = done ? 0 : missed + 1;
+    if (done) run++; else if (missed >= ends) run = 0;
     best = Math.max(best, run);
     if (best) list.push({ date: d, done }); // nothing before the first session counts as missed
   }
@@ -343,7 +347,7 @@ function flourish(w = 170, h = 34) {
     <circle class="pen-end" cx="154" cy="18" r="3.5"/>
   </svg>`;
 }
-// Streak icons: a cherry flower (the app's icon) for days, a dumbbell for gym sessions. Coloured once today's part is done, an outline while it waits.
+// Streak icons: a cherry flower (the app's icon) for days, a dumbbell for gym sessions, an open book for reading. Coloured once today's part is done, an outline while it waits.
 const streakSeen = {}; // last shown number per icon, so it only moves when the streak grows
 function grew(key, n) {
   const was = streakSeen[key];
@@ -354,6 +358,7 @@ const FLOWER = [0, 72, 144, 216, 288].map(a => `<path class="petal" transform="r
   + '<path class="stamen" d="M0 0L-2-4.5M0 0L3-3.5M0 0L4 2M0 0L0 4.5M0 0L-4 1"/><circle class="heart" r="1.6"/>';
 const STREAK_ICON = {
   day: `<svg viewBox="-15 -15 30 30" aria-hidden="true">${FLOWER}</svg>`,
+  read: `<svg class="book" viewBox="-15 -12 30 24" aria-hidden="true"><path class="cover" d="M-13.5-6.5V8.5C-9 7.3-3.5 7.6 0 10 3.5 7.6 9 7.3 13.5 8.5V-6.5"/>${['', ' transform="scale(-1 1)"'].map(t => `<g${t}><path class="page" d="M0-6.5C3-9.3 7.5-9.8 11.5-8.8V5.6C7.5 4.8 3 5.4 0 7.6z"/><path class="words" d="M3.2-3C5-4.2 7-4.5 8.8-4.3M3.2 1.4C5 .2 7-.1 8.8 .1"/></g>`).join('')}</svg>`,
   gym: `<svg class="bb" viewBox="-20 -13 40 26" aria-hidden="true"><path class="bar" d="M-18.5 0h37"/>${['', ' transform="scale(-1 1)"'].map(t => `<g${t}>${[[5.5, 8, 1.6], [7.6, 23, 4.2], [12.2, 17, 3.4], [16, 11, 2]].map(([x, h, w]) => `<rect x="${x}" y="${-h / 2}" width="${w}" height="${h}" rx="${w * .44}"/>`).join('')}<path class="shine" d="M9.7-7V7M13.9-4.5V4.5"/></g>`).join('')}</svg>`,
 };
 const dayWaiting = () => habitsOn(todayISO()).length > 0 && !habitsCount(todayISO());
@@ -363,9 +368,9 @@ function streakBadges() {
   const badge = (key, n, waiting, text) => n ? `<a class="streak-badge${waiting ? '' : ' lit'}${grew(key, n) ? ' grew' : ''}" href="#habits" title="${waiting ? 'Waiting for today' : 'Kept going'}">${STREAK_ICON[key]}${text}</a>` : '';
   return badge('day', s, dayWaiting(), `${s} ${s === 1 ? 'day' : 'days'}`) + badge('gym', g.run, g.waiting, `${g.run} gym`);
 }
-// The same two, big, on Habits.
+// All streaks in one card on Habits, one row each; reading is only here, so Today does not grow.
 function streakCard() {
-  const s = streak(), g = gymSessions(), plan = habitsOn(todayISO()).length;
+  const s = streak(), g = gymSessions(), b = readSessions(), plan = habitsOn(todayISO()).length;
   const row = (key, n, waiting, unit, rule) => `<div class="streak-row${n && !waiting ? ' lit' : ''}${grew(key, n) ? ' grew' : ''}">
       ${STREAK_ICON[key]}<span class="streak-num">${n}</span>
       <span class="muted">${unit}<br><span class="small">${rule}</span></span>
@@ -373,8 +378,9 @@ function streakCard() {
   return `<section class="card streak">
     ${cardHead('Streaks', `<button class="link" data-act="pause-add">${ui.pauseAdd ? 'Cancel' : 'Pause'}</button>`)}
     ${pauseRows()}
-    ${row('day', s, dayWaiting(), `${s === 1 ? 'day' : 'days'} with most habits done`, `${plan ? `Today counts from ${habitsNeeded(plan)} of ${plan}. ` : ''}Two missed days in a row end it.`)}
-    ${g.known ? row('gym', g.run, g.waiting, `gym ${g.run === 1 ? 'session' : 'sessions'} in a row`, 'One missed session ends it.') : ''}
+    ${row('day', s, dayWaiting(), `${s === 1 ? 'day' : 'days'} with most habits done`, `${plan ? `From ${habitsNeeded(plan)} of ${plan} today. ` : ''}Two misses in a row end it.`)}
+    ${b.known ? row('read', b.run, b.waiting, `${b.run === 1 ? 'day' : 'days'} of reading`, 'Two misses in a row end it.') : ''}
+    ${g.known ? row('gym', g.run, g.waiting, `gym ${g.run === 1 ? 'session' : 'sessions'} in a row`, 'One miss ends it.') : ''}
     ${g.list.length || g.waiting ? `<div class="gym-log"><span class="muted small">Last ones</span>${g.list.slice(-7).map(x => `<a class="${x.done ? 'on' : ''}" href="#calendar" data-act="cal-pick" data-date="${x.date}" title="${short(x.date)}: ${x.done ? 'done' : 'missed. Open the day to tick it'}" aria-label="${short(x.date)}: ${x.done ? 'done' : 'missed'}"></a>`).join('')}${g.waiting ? `<a class="next" href="#calendar" data-act="cal-pick" data-date="${todayISO()}" title="Today" aria-label="Today: not ticked yet"></a>` : ''}${g.best > g.run ? `<span class="muted small best">Best: ${g.best}</span>` : ''}</div>` : ''}
   </section>`;
 }
