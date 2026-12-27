@@ -201,6 +201,15 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .hab
 }
 @media (prefers-reduced-motion: reduce) { .sun, .sky { transition: none !important; } }
 
+[data-design="bloom"] .pl-bar b { font-size: 15px; }
+/* the drawings beside page names take the colour of the name */
+:is([data-design="blue"], [data-look="sky"]) #top-sketch { color: #fff; } [data-look="sky"] #top-sketch { color: var(--on); }
+[data-design="blue"] .page-section .sketch { color: #fff; } [data-design="blue"] :is(#top-sketch, .page-section) .blob { fill: rgb(217 242 107 / .3); }
+[data-design="blue"] :is(.page-section ~ .empty, .lists-add + .chips .chip) { color: #dfe4ff; }
+
+[data-design="blue"] :is(.jr-tools, .board-add, .lists-add) .btn:not(.ghost) { background: #d9f26b; color: #14184a; }
+:is([data-design="blue"], [data-look="sky"]) :is(.jr-tools, .board-add) .btn.ghost { background: var(--card); color: var(--text); }
+
 /* ---- the palette button's menu ---- */
 .look { justify-content: flex-start; }
 .look i { width: 34px; height: 24px; flex: none; border-radius: 7px; border: 1px solid rgb(127 127 127 / .35); background: linear-gradient(90deg, var(--a) 60%, var(--b) 60%); }
@@ -209,58 +218,3 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .hab
 .look-dark { border-top: 1px solid var(--line) !important; border-radius: 0 0 9px 9px !important; margin-top: 4px; }
 @media (max-width: 760px) { .tools .tool-btn[data-act="theme"] { display: none; } } /* light/dark is in the palette menu there */
 [data-design="bloom"] .dp-grid button { font-size: 13px; padding: 0; min-width: 0; } [data-design="bloom"] .dp-head b { font-size: 15px; }
-
-/* ---- Garden: Sky in its own colours (html has data-garden), with the habits as flowers in a meadow ---- */
-[data-garden] { --bg: #edf6e6; --card: #fffefa; --text: #17352f; --muted: #54706a; --line: #d6e5cf; --soft: #e6f1df; --accent: #2f6fb0; --accent-soft: #dcebf5;
-  --top: #7cc4e8; --low: #dff3f0; --far: #a9d3c4; --mid: #7dbb8c; --near: #4d9a68; --sun: #ffe27a; --pen: #17352f; --on: #12302c; --stem: #1f5a3c; --tint: 24%; }
-[data-garden][data-time="morning"] { --bg: #f3f6e4; --line: #e0e6c8; --soft: #ebf0d6; --accent: #b8406c; --accent-soft: #f8e1e4; --top: #a9d8dc; --low: #ffe3cf; --far: #c3d6bd; --mid: #93c08d; --near: #5f9f68; --sun: #fff0b0; }
-[data-garden][data-theme="dark"] { --stem: #bfe6c3; --pen: #fff7e6; --on: #fff7e6; --text: #fdf8ea; --muted: #b9d3cb; --blue: #9dd0ff; --teal: #8fe6c4; --rose: #ffb0c0; --red: #ffa79a; }
-[data-garden][data-time="evening"] { --bg: #173c40; --card: #21504f; --line: #37696a; --soft: #2a5c5b; --accent: #ffd98a; --accent-soft: #35696a; --top: #2f5d7c; --low: #ffb7a0; --far: #7a7f95; --mid: #3f7a75; --near: #245a55; --sun: #ffe6a8; }
-[data-garden][data-time="night"] { --bg: #0f2e33; --card: #194247; --line: #2f5b60; --soft: #224e53; --accent: #a9e0d0; --accent-soft: #2a5a5c; --top: #0c2230; --low: #2c6670; --far: #24565e; --mid: #1b464b; --near: #15393d; --sun: #fdf6d6; }
-[data-garden] body[data-tab="today"] .sky { height: 560px; }
-[data-garden] .greeting { font-size: clamp(32px, 4.4vw, 58px); }
-html[data-garden][data-look="sky"] .hero.garden { padding: 0; }
-[data-garden] body[data-tab="today"] .c2 { display: none; }
-[data-garden] #top-squiggle { display: none; }
-[data-garden] .garden { position: relative; display: block; min-height: 372px; margin: 0; padding: 0; overflow: visible; }
-[data-garden] .garden-words { display: block; width: fit-content; max-width: 100%; color: var(--on); text-decoration: none; }
-html[data-garden] .garden .garden-words .hand { font-size: clamp(24px, 2.5vw, 32px); line-height: 1.2; max-width: 100%; }
-.garden-count { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-top: 10px; font-size: 15px; font-weight: 600; color: var(--on); }
-.garden-count .streak-badge, .garden-count .streak-badge.lit { color: inherit; }
-.flowers { position: absolute; inset: auto 0 34px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-items: end; justify-items: center; }
-.flower { position: relative; display: grid; justify-items: center; width: 100%; max-width: 120px; padding: 0 0 4px; border: 0; background: none; color: var(--on); font: 500 14px/1.25 var(--sans); cursor: pointer; }
-.flower:nth-child(3n+2) { transform: translateY(16px); } .flower:nth-child(4n+3) { transform: translateY(-8px); }
-.flower:disabled { cursor: default; }
-.flower:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; border-radius: 12px; }
-.fsvg { display: block; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.flower .fsvg { width: 100%; height: 196px; transform-origin: 50% 100%; transition: transform .5s var(--ease); }
-.flower:not(:disabled):hover .fsvg { transform: rotate(3deg); }
-.fsvg .stem { stroke: var(--stem); stroke-width: 2.4; } .fsvg .leaf { fill: var(--stem); stroke: none; opacity: .8; }
-.fsvg .fl { fill: var(--hc); } [data-garden][data-theme="dark"] .fsvg .fl { fill: color-mix(in oklab, var(--hc) 62%, #fff); }
-.fsvg .eye { fill: #ffe27a; }
-.fsvg .bud-c { fill: color-mix(in oklab, var(--hc) 65%, var(--stem)); }
-.fsvg .open { transform: scale(0) rotate(-50deg); transition: transform .8s var(--ease); } .fsvg .bud { transition: transform .4s var(--ease); }
-.done > .fsvg .open { transform: none; } .done > .fsvg .bud { transform: scale(0); }
-.flower-name { max-width: 100%; margin-top: 8px; padding: 2px 9px; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flower.done .flower-name { background: var(--card); color: var(--text); }
-/* the same flower on the habit's pill and row: only its head */
-[data-garden] :is(.pill, .habit) { background: var(--soft); box-shadow: none; color: var(--text); }
-[data-garden] :is(.pill, .habit) .fsvg { position: relative; flex: none; width: 34px; height: 58px; margin: -6px 0 -14px; }
-[data-garden] .pills { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-[data-garden] .pill { display: flex; align-items: center; gap: 8px; min-height: 62px; padding: 8px 14px 8px 10px; border-radius: 16px; text-align: left; overflow: hidden; }
-[data-garden] .habit-fill { background: color-mix(in oklab, var(--hc) 34%, var(--card)); }
-html[data-garden] :is(.pill, .habit).done { color: var(--text); }
-html[data-garden] .pill.done > span:last-child::before { content: none; }
-[data-garden] .habit.done .habit-check { border-color: var(--text); }
-[data-garden] .wstrip { border: 0; box-shadow: 0 6px 24px rgb(10 50 40 / .12); }
-[data-garden] .card { box-shadow: 0 6px 24px rgb(10 50 40 / .09); }
-@media (min-width: 761px) { [data-garden] .today-grid .t-habits { display: none; } }
-@media (max-width: 760px) {
-  [data-garden] body[data-tab="today"] .sky { height: 420px; }
-  [data-garden] body[data-tab="today"] .hero.garden { order: 0; min-height: 268px; }
-  [data-garden] .garden-words .hero-focus { display: none; }
-  .garden-count { margin-top: 4px; } .garden-count .streak-badge { display: none; }
-  .flowers { bottom: 16px; } .flower .fsvg { height: 132px; } .flower-name { display: none; }
-  [data-garden] .pills { grid-template-columns: 1fr 1fr; }
-}
-@media (prefers-reduced-motion: reduce) { .fsvg, .fsvg * { transition: none !important; } }

@@ -3,7 +3,6 @@
 const Design = (() => {
   const root = document.documentElement;
   const LIST = [
-    { id: 'garden', name: 'Garden', a: '#8fd0c4', b: '#ff9db0' },
     { id: 'sky', name: 'Sky', a: '#58a9f7', b: '#ffe27a' },
     { id: 'ink', name: 'Ink night', a: '#15225c', b: '#ffd76a' },
     { id: 'paper', name: 'Paper', a: '#faf9f5', b: '#3451b2' },
@@ -56,32 +55,9 @@ const Design = (() => {
 
   // the parts that live outside the page content: the big scribble in the corner and the phone's status bar colour
   // Sky and Ink night are Paper with other colours, and choose light or dark themselves (the same rule is in index.html, for the first paint)
-  // Garden is Sky with its own colours and a meadow of habits: data-look stays "sky", data-garden is added.
-  function dress(id) { root.dataset.look = id === 'garden' ? 'sky' : id; root.toggleAttribute('data-garden', id === 'garden'); }
   const onPaper = id => id === 'sky' || id === 'ink';
   const SKY = { morning: '#8fc2f5', day: '#58a9f7', evening: '#3c49a8', night: '#0e1748' };
-  const GARDEN = { morning: '#a9d8dc', day: '#7cc4e8', evening: '#2f5d7c', night: '#0c2230' };
   const timeOf = h => h < 5 ? 'night' : h < 10.5 ? 'morning' : h < 17 ? 'day' : h < 21 ? 'evening' : 'night';
-
-  // Flowers of the Garden look, one kind per habit in turn, drawn like the rest of Habby: a loose blob of colour, then one pen line over it.
-  // The bud and the open flower are both there; CSS shows one of them.
-  const turn = (n, f) => Array.from({ length: n }, (_, i) => f(360 / n * i)).join('');
-  const HEADS = [
-    turn(5, a => `<path class="fl" transform="rotate(${a})" d="M0 0C-9-5-13-16-5-24L0-20 5-24C13-16 9-5 0 0z"/>`) + '<circle class="eye" r="4"/>', // cherry
-    '<path class="fl" d="M-15-15C-17 5-9 15 0 15S17 5 15-15L7-5 0-19-7-5z"/><path d="M-7-5C-6 4-3 10 0 15M7-5C6 4 3 10 0 15"/>', // tulip
-    turn(9, a => `<ellipse class="fl" transform="rotate(${a})" cy="-14" rx="4.6" ry="9.5"/>`) + '<circle class="eye" r="6"/>', // daisy
-    '<path class="fl" d="M0 14C-20 16-26-2-16-12-10-20-4-14 0-17 5-14 11-20 17-12 26-2 20 16 0 14z"/><path d="M-15 1C-8-6-5 8 0 0S9-6 15 2"/><circle class="eye" cy="2" r="4"/>', // poppy
-    [[0, -24, 4], [-6, -14, 5], [6, -10, 5], [-7, -1, 6], [7, 4, 6], [-3, 13, 6]].map(([x, y, q]) => `<circle class="fl" cx="${x}" cy="${y}" r="${q}"/>`).join(''), // lavender
-    '<circle class="fl" r="18"/><path d="M1 1C-3-3 4-7 7-1S0 10-6 5-7-11 3-12 16 1 8 10-12 13-15 1-6-19 5-18"/>', // rose, one spiral
-  ];
-  const BUD = '<path class="fl bud-c" d="M0-13C-9-4-8 8 0 9S9-4 0-13z"/><path d="M-7 4C-4 9 4 9 7 4"/>';
-  const TALL = [58, 70, 50, 62, 74, 54, 66]; // stem heights, so the row is never a fence
-  function flower(i) {
-    const k = Math.max(0, i), h = TALL[k % 7], b = k % 2 ? 5 : -5;
-    return `<svg class="fsvg" viewBox="-30 -104 60 108" aria-hidden="true"><path class="stem" d="M0 4C${b} ${-h * .3} ${-b} ${-h * .65} 0 ${-h}"/>
-      <path class="leaf" d="M${b * .3} ${-h * .22}C${b * 3} ${-h * .3} ${b * 4} ${-h * .5} ${b * 4.2} ${-h * .55} ${b * 2} ${-h * .55} ${b * .4} ${-h * .42} ${b * .3} ${-h * .22}z"/>
-      <g transform="translate(0 ${-h})"><g class="bud">${BUD}</g><g class="open">${HEADS[k % HEADS.length]}</g></g></svg>`;
-  }
 
   // the Sky look: colours, sun and moon follow the clock. Called every minute, so it only moves what is there.
   function sky(now = new Date()) {
@@ -103,7 +79,7 @@ const Design = (() => {
     root.dataset.theme = time === 'evening' || time === 'night' ? 'dark' : 'light';
     root.style.setProperty('--sun-x', (time === 'night' ? 74 : 52 + 38 * k) + '%');
     root.style.setProperty('--sun-y', (time === 'night' ? 16 : 74 - 64 * Math.sin(Math.PI * k)) + '%');
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = root.hasAttribute('data-garden') ? GARDEN[time] : SKY[time]; });
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = SKY[time]; });
   }
   function apply() {
     if (root.dataset.look === 'ink') root.dataset.theme = 'dark';
@@ -115,13 +91,13 @@ const Design = (() => {
     sky();
   }
   function set(id) {
-    dress(id);
-    root.dataset.design = onPaper(root.dataset.look) ? 'paper' : id;
+    root.dataset.look = id;
+    root.dataset.design = onPaper(id) ? 'paper' : id;
     root.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     localStorage.setItem('habby-design', id);
     apply();
   }
   if (!LIST.some(l => l.id === root.dataset.look)) root.dataset.look = root.dataset.design = 'paper';
   apply();
-  return { LIST, set, apply, sky, mark, flower, get garden() { return root.hasAttribute('data-garden'); }, buddy: (mood, cls) => buddy(root.dataset.design, mood, cls), get id() { return root.hasAttribute('data-garden') ? 'garden' : root.dataset.look; }, get fancy() { return root.dataset.design !== 'paper'; } };
+  return { LIST, set, apply, sky, mark, buddy: (mood, cls) => buddy(root.dataset.design, mood, cls), get id() { return root.dataset.look; }, get fancy() { return root.dataset.design !== 'paper'; } };
 })();
