@@ -15,6 +15,7 @@
 //   bun habby.js inbox "Text"                                 drop it in the Inbox (no day yet; sorted later in the app)
 //   bun habby.js inbox                                        list what is in the Inbox
 //   bun habby.js why "Event or habit" --text "reason" [--date]  why a calendar item or habit did not happen
+//   bun habby.js sick | sick off                              ill: plans hidden, streaks safe, no reminders, until "sick off"
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 // Dates and times are Kyiv time. Without --date: today.
 import { tmpdir } from 'node:os';
@@ -116,6 +117,7 @@ const monday = d => new Date(Date.parse(d) - dow(d) * 864e5).toISOString().slice
 const habitsOn = (data, d) => data.habits.filter(h => !h.days?.length || h.days.includes(dow(d)));
 // Holidays and illness (set on Habits in the app): nothing on these days counts as missed.
 const paused = (data, d) => !!data.pauses?.some(p => p.from <= d && d <= p.to);
+const OPEN = '9999-12-31', illness = data => data.pauses?.find(p => p.sick && p.to === OPEN); // same as in the app
 function habitLog(data, d) { return data.habitLog[d] ??= { done: [], total: habitsOn(data, d).length }; }
 // How an event shows on a day, or null. Yearly: birthdays. Weekly: classes, gym. Workdays: Mon–Fri, and with
 // `alt` one of those days each week is different (e.g. online study); that day moves one workday later every week.
@@ -167,6 +169,7 @@ switch (cmd) {
   case 'today': {
     const d = pos[0] || date, tasks = tasksOf(data, d), log = habitLog(data, d);
     console.log(`Habby, ${d}`);
+    if (paused(data, d)) console.log(illness(data)?.from <= d ? 'SICK: plans are hidden in Habby, do not push. "sick off" when the owner is better.' : 'CHILL DAY (holiday or pause): nothing is a must.');
     console.log('Tasks:' + (tasks.length ? '' : ' none'));
     tasks.forEach(t => console.log(`  [${t.done ? 'x' : ' '}] ${t.title}${t.remind ? ' (reminder ' + t.remind + ')' : ''}${t.spent ? ' · ' + t.spent + ' min' : ''}`));
     const ev = eventsOn(data, d);
@@ -277,6 +280,22 @@ switch (cmd) {
     console.log(`Reminder "${title}" on ${date} at ${flags.time} Kyiv time.`);
     break;
   }
+  case 'sick': {
+    const ill = illness(data), today = kyiv().date;
+    if (title === 'off') {
+      if (!ill) fail('Not marked as sick.');
+      data.pauses.forEach(p => { if (p.sick && p.to === OPEN) p.to = today; }); // today stays free, tomorrow is ordinary
+      await save(row);
+      console.log(`Better again (sick since ${ill.from}). The plans are back, today still does not count against the streaks.`);
+      break;
+    }
+    if (title) fail('Usage: sick, or sick off');
+    if (ill) { console.log(`Already marked as sick since ${ill.from}.`); break; }
+    (data.pauses ??= []).push({ id: uid(), from: today, to: OPEN, sick: true, at: new Date().toISOString() });
+    await save(row);
+    console.log('Marked as sick: plans hidden, streaks safe, no reminders until "sick off".');
+    break;
+  }
   case 'done': {
     const f = find(data, date, title);
     const ev = !f && findEvent(data, date, title);
@@ -343,5 +362,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event');
+    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event, sick');
 }
