@@ -473,6 +473,7 @@ h2.eyebrow { font-size: 11.5px; }
 @keyframes sheet { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .4s; }
+::view-transition { pointer-events: none; } /* a tap during the melt still counts */
 .tool-btn.on { color: var(--accent) !important; background: var(--card); border-color: var(--line); }
 .switch { display: inline-flex; align-items: center; gap: 10px; flex: none; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .switch i { position: relative; width: 44px; height: 26px; border-radius: 99px; background: var(--line); transition: background .25s; }

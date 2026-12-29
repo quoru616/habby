@@ -128,7 +128,7 @@ function smooth() {
   const swap = () => {
     render(); window.scrollTo(0, 0);
     const page = document.getElementById('page');
-    page.classList.add('enter'); setTimeout(() => page.classList.remove('enter'), 1900); // long enough for the cup to draw itself
+    page.classList.add('enter'); clearTimeout(enterTimer); enterTimer = setTimeout(() => page.classList.remove('enter'), 1900); // long enough for the cup to draw itself
   };
   const go = () => document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(swap) : swap();
   if (document.getElementById('sick-dialog').open) actions['sick-close'](go); else go(); // the sheet leaves first
@@ -1868,7 +1868,6 @@ document.addEventListener('click', e => {
 });
 
 document.getElementById('sick-dialog').addEventListener('click', e => { if (e.target.id === 'sick-dialog') actions['sick-close'](); });
-document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows :active only when someone listens
 
 // ---------- Planner: drag a task or a thought to another day ----------
 // A mouse drags at once; a finger holds ~0.45 s first, so the page still scrolls. A hold without moving opens the task's menu.
