@@ -130,7 +130,7 @@ function applyRemote(data) {
 // Redraw without disturbing someone who is typing: Review answers and "why not" get their text and cursor back
 // (forms are kept by render itself).
 function renderKeep() {
-  if (editing) { missedRender = true; return; }
+  if (editing || scrub?.tip) { missedRender = true; return; }
   const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') && !a.closest('form') ? a : null;
   const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
   const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
@@ -1989,7 +1989,76 @@ document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
   if (e.target.closest('.habit-menu [data-act]:not(.keep)') && !e.target.closest('.dp, .tp')) setTimeout(closeHabitMenu);
 }, true);
-document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag]')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll')) e.preventDefault(); });
+
+// ---------- Year: hold a square and slide to another one; the day under the finger opens when you let go ----------
+// A mouse slides at once; a finger holds 0.25 s first, so the year still scrolls sideways. Letting go far above or below cancels.
+let scrub = null;
+const scrubNoScroll = e => { if (scrub?.tip) e.preventDefault(); }; // added on touch, not on lift: iPhones can ignore one added mid-touch
+function scrubTo() {
+  const { box, tip, x, y } = scrub, b = box.getBoundingClientRect(), px = Math.min(b.right - 4, Math.max(b.left + 4, x));
+  let best = null, min = 50; // px from the nearest square that still count
+  for (const el of box.querySelectorAll('button')) {
+    const r = el.getBoundingClientRect(), d = Math.hypot(px - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
+    if (d < min) { min = d; best = el; }
+  }
+  if (best !== scrub.el) { scrub.el?.classList.remove('picked'); best?.classList.add('picked'); scrub.el = best; }
+  tip.hidden = !best;
+  if (!best) return;
+  tip.textContent = fmt(best.dataset.date);
+  const w = tip.offsetWidth / 2 + 8;
+  tip.style.translate = `${Math.min(innerWidth - w, Math.max(w, x))}px ${Math.max(8, y - 88)}px`; // above the finger, not under it
+}
+function liftScrub() {
+  clearTimeout(scrub.timer);
+  scrub.tip = Object.assign(document.createElement('div'), { className: 'yr-tip' });
+  document.body.append(scrub.tip);
+  scrub.box.classList.add('scrubbing');
+  scrubTo();
+  const edge = () => { // the year is wider than a phone: it scrolls while the finger rests near its edge
+    if (!scrub) return;
+    const { box, x, moved } = scrub, b = box.getBoundingClientRect(), was = box.scrollLeft;
+    if (moved) box.scrollLeft += x < b.left + 32 ? -5 : x > b.right - 32 ? 5 : 0;
+    if (box.scrollLeft !== was) scrubTo();
+    requestAnimationFrame(edge);
+  };
+  edge();
+}
+function endScrub() {
+  const s = scrub;
+  scrub = null;
+  if (!s) return;
+  clearTimeout(s.timer);
+  document.removeEventListener('touchmove', scrubNoScroll);
+  s.box.classList.remove('scrubbing');
+  s.el?.classList.remove('picked');
+  s.tip?.remove();
+  if (s.tip && missedRender) { missedRender = false; render(); }
+  return s;
+}
+document.addEventListener('pointerdown', e => {
+  const box = e.target.closest('.yr-scroll');
+  if (!box || e.button || !e.isPrimary) return;
+  scrub = { box, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse' };
+  document.addEventListener('touchmove', scrubNoScroll, { passive: false });
+  scrub.timer = setTimeout(() => { navigator.vibrate?.(12); liftScrub(); }, 250);
+});
+document.addEventListener('pointermove', e => {
+  if (!scrub || !e.isPrimary) return;
+  Object.assign(scrub, { x: e.clientX, y: e.clientY });
+  if (Math.hypot(e.clientX - scrub.x0, e.clientY - scrub.y0) > 7) scrub.moved = true;
+  if (scrub.tip) return scrubTo();
+  if (scrub.moved) scrub.touch ? endScrub() : liftScrub(); // a finger that moves at once is scrolling
+});
+document.addEventListener('pointerup', e => {
+  if (!e.isPrimary) return;
+  const s = endScrub();
+  if (!s?.tip) return; // a quick tap: the click opens the day
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 80);
+  if (s.el) actions['open-review'](s.el);
+});
+document.addEventListener('pointercancel', endScrub);
 
 // Date pickers on Today and Review
 document.addEventListener('change', e => {
