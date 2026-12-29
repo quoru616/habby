@@ -100,7 +100,7 @@ a { color: var(--accent); }
 @media (max-width: 760px) {
   .side {
     inset: auto 14px max(12px, calc(env(safe-area-inset-bottom) - 12px)); width: auto; flex-direction: row; gap: 0; padding: 5px;
-    transition: transform .25s var(--ease);
+    transition: transform .4s cubic-bezier(.32, .72, 0, 1);
   }
   /* A floating glass capsule. The pill slides to the open page; under a finger the bar swells a little. html[data-look] outranks the sidebar colours in designs.css. */
   html[data-look] .side {
@@ -110,8 +110,8 @@ a { color: var(--accent); }
   .side:has(.tab:active) { transform: scale(1.045); }
   .tabs::before {
     content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / 6); border-radius: 99px;
-    background: var(--pill, color-mix(in srgb, var(--text) 12%, transparent));
-    transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .32s var(--ease);
+    background: var(--pill, color-mix(in srgb, var(--accent) 18%, transparent));
+    transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .5s cubic-bezier(.32, .72, 0, 1);
   }
   .avatar, .quote { display: none; }
   .avatar.avatar-top { display: grid; place-items: center; }
@@ -119,7 +119,7 @@ a { color: var(--accent); }
   .pf-avatar.avatar { display: grid; }
   .tabs { position: relative; flex-direction: row; gap: 0; width: 100%; }
   .tab { position: relative; flex: 1; min-width: 0; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 11px; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
-  html[data-look] .tabs .tab { background: none; }
+  html[data-look] .tabs .tab { background: none; transition: color .35s; }
   .tab svg { transition: stroke-width .2s; }
   .tab:is(.active, :active) svg { stroke-width: 2.1; }
   .tab:is(.active, :active):not([data-tab="habits"], [data-tab="more"]) svg > :first-child { fill: color-mix(in srgb, currentColor 30%, transparent); }
@@ -324,10 +324,10 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 .rating button.on { filter: none; opacity: 1; border-color: var(--accent); }
 
 /* ---------- entrance when switching tabs ---------- */
-.enter .card, .enter .hero { animation: rise .5s var(--ease) both; }
-.enter .stack > :nth-child(2), .enter .goals-grid > :nth-child(2) { animation-delay: .06s; }
-.enter .stack > :nth-child(3), .enter .goals-grid > :nth-child(3) { animation-delay: .12s; }
-.enter .stack > :nth-child(4), .enter .goals-grid > :nth-child(4) { animation-delay: .18s; }
+/* the old page fades, the new one glides in from the side of its tab */
+.leaving :is(#page, .ttl) { opacity: 0; transition: opacity .13s ease-out; }
+#page.enter { animation: page-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 0)); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
