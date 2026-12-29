@@ -1307,7 +1307,11 @@ const MORE = { lists: 'Lists', year: 'Year', journal: 'Journal' };
 function render() {
   const t = todayISO();
   if ([t, addDays(t, 1), ui.day, ...(ui.view === 'week' ? weekDays(ui.day) : [])].filter(d => d >= t).map(fillRepeats).includes(true) | sweepToInbox()) save();
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab)));
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const on = t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab);
+    t.classList.toggle('active', on);
+    if (on) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
+  });
   renderTop();
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
   // A half-written form (a task, an event…) is put back as it was, whatever caused the redraw.
@@ -2398,6 +2402,7 @@ document.getElementById('import-file').addEventListener('change', async e => {
 setInterval(() => { renderTop(); rollDay(); }, 60000);
 addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
+document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active
 route();
 checkVersion();
 setInterval(checkVersion, 10 * 60e3);
