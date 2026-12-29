@@ -421,8 +421,8 @@ function pauseRows() {
 function restNote(d) {
   const p = pauseOn(d), ill = illness();
   if (!p) return '';
-  if (ill?.from <= d) return `<div class="rest-note"><span class="grow">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="link" data-act="peek">Hide my plans</button><button class="link" data-act="sick-off">I'm better</button></div>`;
-  return `<div class="rest-note"><span><b>${p.sick ? 'Take it easy' : p.title ? `${esc(p.title)}, a chill day` : 'A paused day'}.</b> Nothing is a must, your streaks are safe.</span></div>`;
+  if (ill?.from <= d) return `<div class="rest-note"><span class="grow hand">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="link" data-act="peek">Hide my plans</button><button class="link" data-act="sick-off">I'm better</button></div>`;
+  return `<div class="rest-note"><span class="hand"><b>${p.sick ? 'Take it easy' : p.title ? `${esc(p.title)}, a chill day` : 'A paused day'}.</b> Nothing is a must, your streaks are safe.</span></div>`;
 }
 // Ill: instead of the plans. Only one-off calendar items stay (a dentist, a meeting), because they may need a call to cancel.
 function restCard() {
