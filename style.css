@@ -981,7 +981,8 @@ button.tab { border: 0; background: none; cursor: pointer; }
 .yr button { cursor: pointer; } .yr button:hover, .yr .now { outline: 2px solid var(--text); outline-offset: 1px; } .yr .future { background: none; }
 .yr :is(.l1, .l2, .l3, .l4, .l5) { box-shadow: none; }
 .yr-scroll { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.scrubbing .yr button:not(.picked) { outline: none; } .yr button.picked { outline: 2px solid var(--text); outline-offset: 1px; scale: 1.35; position: relative; z-index: 1; }
+.yr-scroll :is(button, i) { position: relative; touch-action: none; } .yr-scroll :is(button, i)::after { content: ''; position: absolute; inset: -2px; } /* no dead gaps */
+.scrubbing .yr button:not(.picked) { outline: none; } .yr button.picked { outline: 2px solid var(--text); outline-offset: 1px; scale: 1.35; z-index: 1; }
 .yr-tip { position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; transform: translateX(-50%); padding: 8px 14px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 15px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 .yr .l1 { background: var(--l1); } .yr .l2 { background: var(--l2); } .yr .l3 { background: var(--l3); } .yr .l4 { background: var(--l4); } .yr .l5 { background: var(--l5); }
 .yr-key { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 12px; font-size: 12px; color: var(--muted); } .yr.yr-key i { width: 14px; align-self: center; }

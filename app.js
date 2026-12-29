@@ -130,7 +130,7 @@ function applyRemote(data) {
 // Redraw without disturbing someone who is typing: Review answers and "why not" get their text and cursor back
 // (forms are kept by render itself).
 function renderKeep() {
-  if (editing || scrub?.tip) { missedRender = true; return; }
+  if (editing || scrub) { missedRender = true; return; }
   const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') && !a.closest('form') ? a : null;
   const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
   const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
@@ -1991,10 +1991,9 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll')) e.preventDefault(); });
 
-// ---------- Year: hold a square and slide to another one; the day under the finger opens when you let go ----------
-// A mouse slides at once; a finger holds 0.25 s first, so the year still scrolls sideways. Letting go far above or below cancels.
+// ---------- Year: like the stars, press and slide at once; the day under the finger opens when you let go ----------
+// The year scrolls when the finger comes near its edge, or by the row of months. Letting go far above or below cancels.
 let scrub = null;
-const scrubNoScroll = e => { if (scrub?.tip) e.preventDefault(); }; // added on touch, not on lift: iPhones can ignore one added mid-touch
 function scrubTo() {
   const { box, tip, x, y } = scrub, b = box.getBoundingClientRect(), px = Math.min(b.right - 4, Math.max(b.left + 4, x));
   let best = null, min = 50; // px from the nearest square that still count
@@ -2010,7 +2009,6 @@ function scrubTo() {
   tip.style.translate = `${Math.min(innerWidth - w, Math.max(w, x))}px ${Math.max(8, y - 88)}px`; // above the finger, not under it
 }
 function liftScrub() {
-  clearTimeout(scrub.timer);
   scrub.tip = Object.assign(document.createElement('div'), { className: 'yr-tip' });
   document.body.append(scrub.tip);
   scrub.box.classList.add('scrubbing');
@@ -2028,33 +2026,29 @@ function endScrub() {
   const s = scrub;
   scrub = null;
   if (!s) return;
-  clearTimeout(s.timer);
-  document.removeEventListener('touchmove', scrubNoScroll);
   s.box.classList.remove('scrubbing');
   s.el?.classList.remove('picked');
-  s.tip?.remove();
-  if (s.tip && missedRender) { missedRender = false; render(); }
+  s.tip.remove();
+  if (missedRender) { missedRender = false; render(); }
   return s;
 }
 document.addEventListener('pointerdown', e => {
-  const box = e.target.closest('.yr-scroll');
+  const box = e.target.closest('.yr-scroll :is(button, i)')?.closest('.yr-scroll');
   if (!box || e.button || !e.isPrimary) return;
-  scrub = { box, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse' };
-  document.addEventListener('touchmove', scrubNoScroll, { passive: false });
-  scrub.timer = setTimeout(() => { navigator.vibrate?.(12); liftScrub(); }, 250);
+  scrub = { box, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+  liftScrub();
 });
 document.addEventListener('pointermove', e => {
   if (!scrub || !e.isPrimary) return;
   Object.assign(scrub, { x: e.clientX, y: e.clientY });
   if (Math.hypot(e.clientX - scrub.x0, e.clientY - scrub.y0) > 7) scrub.moved = true;
-  if (scrub.tip) return scrubTo();
-  if (scrub.moved) scrub.touch ? endScrub() : liftScrub(); // a finger that moves at once is scrolling
+  scrubTo();
 });
 document.addEventListener('pointerup', e => {
   if (!e.isPrimary) return;
   const s = endScrub();
-  if (!s?.tip) return; // a quick tap: the click opens the day
-  suppressClick = true;
+  if (!s) return;
+  suppressClick = true; // the click that follows must not land on the page that opens
   setTimeout(() => { suppressClick = false; }, 80);
   if (s.el) actions['open-review'](s.el);
 });
