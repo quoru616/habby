@@ -291,7 +291,8 @@ switch (cmd) {
     }
     if (title) fail('Usage: sick, or sick off');
     if (ill) { console.log(`Already marked as sick since ${ill.from}.`); break; }
-    (data.pauses ??= []).push({ id: uid(), from: today, to: OPEN, sick: true, at: new Date().toISOString() });
+    const list = data.pauses ?? [], old = list.filter(p => p.sick && p.to === today); // ill again on the day it ended: the same illness goes on
+    data.pauses = [...list.filter(p => !old.includes(p)), { id: old[0]?.id ?? uid(), from: old.map(p => p.from).sort()[0] ?? today, to: OPEN, sick: true, at: new Date().toISOString() }];
     await save(row);
     console.log('Marked as sick: plans hidden, streaks safe, no reminders until "sick off".');
     break;
