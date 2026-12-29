@@ -164,7 +164,7 @@ function motion(page) {
       const dx = now[0] !== was[0] ? 0 : now[1] > was[1] ? 12 : -12;
       for (const x of page.querySelectorAll(PARTS)) {
         if (parts.has(x.outerHTML) || x.matches('.cal-grid') && now[1].split(',')[3] === was[1].split(',')[3]) continue; // another day picked in the same month: the month stays still
-        move(x, { opacity: [0, 1], translate: [dx + 'px', '0'] }, 320);
+        move(x, { opacity: [0, 1], translate: [dx + 'px', '0'] }, 240);
       }
       return;
     }
@@ -1524,7 +1524,7 @@ function route() {
   document.body.style.setProperty('--from', at(ui.tab) > at(shown) ? '14px' : '-14px'); // the new page comes from the side of its tab
   document.body.classList.remove('melt');
   document.body.classList.add('leaving');
-  swapTimer = setTimeout(swap, 130);
+  swapTimer = setTimeout(swap, 80);
 }
 
 // ---------- actions (buttons and checkboxes) ----------
