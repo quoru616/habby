@@ -2218,14 +2218,16 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function glideTo(x, y) {
   const m = moreMenu(), tabs = [...bar.children], b = bar.getBoundingClientRect(), last = tabs.length - 1;
   const inMenu = m && y < m.offsetTop + m.offsetHeight + 3 && y > m.offsetTop - 24 && x > m.offsetLeft - 24;
-  const at = inMenu ? last : clamp((x - b.left) / b.width * tabs.length - .5, 0, last), tab = tabs[Math.round(at)];
+  const up = glide.held && glide.y - y > Math.abs(x - glide.x) / 4; // on the way up into the menu, even across Review
+  const at = inMenu || up ? last : clamp((x - b.left) / b.width * tabs.length - .5, 0, last), tab = tabs[Math.round(at)];
+  glide.nx = x; glide.ny = y;
   if (glide.bar) {
     bar.style.setProperty('--tab', at);
     tabs.forEach(t => t.classList.toggle('near', t === tab));
     if (tab !== glide.tab) { // moved on to another tab
       clearTimeout(glide.timer);
       if (tab.dataset.act !== 'more') { closeHabitMenu(); glide.held = glide.wasOpen = false; }
-      else if (!glide.wasOpen) glide.timer = setTimeout(() => { if (!moreMenu()) actions.more(tab); glide.held = true; }, 250);
+      else if (!glide.wasOpen) glide.timer = setTimeout(() => { if (!moreMenu()) actions.more(tab); Object.assign(glide, { held: true, x: glide.nx, y: glide.ny }); }, 250);
       glide.tab = tab;
     }
   }
