@@ -327,6 +327,8 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 /* the old page fades, the new one glides in from the side of its tab */
 .leaving :is(#page, .ttl) { opacity: 0; transition: opacity .13s ease-out; }
 #page.enter { animation: page-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+.melt.leaving :is(#page, .ttl) { transition: opacity .26s ease-in-out; } /* ill and better again: slower than a tab */
+.melt #page.enter { animation: page-in .6s ease-out both; }
 @keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 0)); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -448,13 +450,37 @@ h2.eyebrow { font-size: 11.5px; }
 .rest-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
 .rest-note .hand { font-size: 23px; line-height: 1.25; }
 .rest-note b { font-weight: 400; color: var(--accent); }
-@media (max-width: 760px) { body[data-tab="today"] .rest-note { margin-bottom: 0; } } /* the page has its own gaps there */
+@media (max-width: 760px) { .rest-note .grow { flex: 1 0 100%; } body[data-tab="today"] .rest-note { margin-bottom: 0; } } /* the page has its own gaps there */
 .rest { max-width: 560px; }
 .rest .sketch { display: block; width: 150px; height: auto; margin: 0 0 10px; }
 .rest .muted { margin: 6px 0 0; }
 .rest .list-row { color: inherit; text-decoration: none; }
 .rest-acts { flex-wrap: wrap; margin-top: 18px; }
-.habit-menu p { margin: 0; padding: 2px 10px 8px; max-width: 230px; }
+#sick-dialog .card { display: grid; gap: 12px; padding: 24px; }
+#sick-dialog .sketch { width: 150px; height: auto; margin: 0; }
+#sick-dialog p { margin: 0; }
+#sick-dialog .btn { min-height: 48px; }
+.sick-list { display: grid; gap: 8px; margin: 0 0 6px; padding: 0 0 0 18px; }
+.sick-list li::marker { color: var(--accent); }
+#sick-dialog { opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity .34s ease, transform .34s cubic-bezier(.4, 0, .4, 1); }
+#sick-dialog.shown { opacity: 1; transform: none; pointer-events: auto; transition-duration: .5s; transition-timing-function: ease, cubic-bezier(.32, .72, 0, 1); }
+#sick-dialog::backdrop { opacity: 0; transition: opacity .34s ease; }
+#sick-dialog.shown::backdrop { opacity: 1; animation: fade .45s ease; }
+#sick-dialog[open] .draw { animation: draw 1.4s .1s var(--ease) both; }
+@media (max-width: 760px) { /* a sheet from the bottom, under the thumb */
+  #sick-dialog { width: 100%; max-width: none; margin: auto 0 0; }
+  #sick-dialog .card { border-radius: 24px 24px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  #sick-dialog { opacity: 1; transform: translateY(100%); }
+}
+@keyframes fade { from { opacity: 0; } }
+.tool-btn.on { color: var(--accent) !important; background: var(--card); border-color: var(--line); }
+.switch { display: inline-flex; align-items: center; gap: 10px; flex: none; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.switch i { position: relative; width: 44px; height: 26px; border-radius: 99px; background: var(--line); transition: background .25s; }
+.switch i::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .25s var(--ease); }
+.switch[aria-checked="true"] i { background: var(--accent); }
+.switch[aria-checked="true"] i::after { transform: translateX(18px); }
+.tool-btn, .chip, .rest-acts .btn { transition: transform .15s var(--ease), color .2s, border-color .2s, background .2s; }
+.tool-btn:active, .chip:active { transform: scale(.93); }
 /* a name being edited in place */
 textarea.inline-edit { flex: 1; width: auto; min-width: 0; min-height: 0; resize: none; overflow: hidden; padding: 6px 10px; border-color: var(--accent); font-weight: 500; }
 .pills .inline-edit { flex: 1 1 100%; }
@@ -842,16 +868,18 @@ body:not([data-tab="today"]) .top { margin-bottom: 18px; }
   transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
   padding: 10px 12px 10px 16px; border-radius: 12px; max-width: calc(100vw - 32px);
   background: var(--text); color: var(--bg); font-size: 14px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .18); animation: toast-in .25s ease-out;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18); animation: toast-in .5s cubic-bezier(.32, .72, 0, 1) both;
 }
 .toast-btn {
   border: 0; background: none; color: inherit; cursor: pointer; padding: 4px 6px; border-radius: 6px;
   font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
 }
 .toast-btn:hover { background: rgba(127, 127, 127, .2); }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 28px); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 28px); } }
+.toast.leaving { animation: toast-out .32s cubic-bezier(.4, 0, .6, 1) both !important; animation-delay: 0s !important; pointer-events: none; }
 @media (max-width: 760px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom)); } }
-@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none !important; } }
 
 /* ---------- Inbox: things dropped without a day, sorted later ---------- */
 .inbox { margin-bottom: 44px; }
