@@ -111,7 +111,7 @@ a { color: var(--accent); }
   .tabs::before {
     content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / 6); border-radius: 99px;
     background: var(--pill, color-mix(in srgb, var(--accent) 18%, transparent));
-    transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .5s cubic-bezier(.32, .72, 0, 1);
+    transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform .4s cubic-bezier(.32, .72, 0, 1);
   }
   .avatar, .quote { display: none; }
   .avatar.avatar-top { display: grid; place-items: center; }
@@ -324,8 +324,8 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 
 /* ---------- entrance when switching tabs ---------- */
 /* the old page fades, the new one glides in from the side of its tab */
-.leaving :is(#page, .ttl) { opacity: 0; transition: opacity .13s ease-out; }
-#page.enter { animation: page-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+.leaving :is(#page, .ttl) { opacity: 0; transition: opacity .08s ease-out; }
+#page.enter { animation: page-in .3s cubic-bezier(.22, 1, .36, 1) both; }
 .melt.leaving :is(#page, .ttl) { transition: opacity .26s ease-in-out; } /* ill and better again: slower than a tab */
 .melt #page.enter { animation: page-in .6s ease-out both; }
 @keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 0)); } to { opacity: 1; transform: none; } }
