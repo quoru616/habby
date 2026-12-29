@@ -1452,7 +1452,7 @@ function markTab() {
   document.querySelectorAll('.tab').forEach((t, i) => {
     const on = t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab);
     t.classList.toggle('active', on);
-    if (on) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
+    if (on && !glide) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
   });
 }
 
@@ -1613,7 +1613,12 @@ const actions = {
   'pl-open'(el) { ui.day = el.dataset.date; ui.view = 'day'; render(); window.scrollTo(0, 0); },
   'pl-add'(el) { ui.addTo = el.dataset.date; render(); document.querySelector('.pl-col [data-form="add-task"] input')?.focus(); },
   go(el) { location.hash = el.dataset.to; },
-  more(el) { openMenu(el, Object.entries(MORE).map(([k, n]) => `<button data-act="go" data-to="${k}">${MORE_ICON[k]}${n}</button>`).join('')); },
+  more(el) {
+    openMenu(el, Object.entries(MORE).map(([k, n]) => `<button data-act="go" data-to="${k}">${MORE_ICON[k]}${n}</button>`).join(''));
+    const m = document.querySelector('.habit-menu:not(.leaving)'), on = m.querySelector(`[data-to="${ui.tab}"]`);
+    m.classList.add('more-menu');
+    if (on) { m.classList.add('lit'); m.style.setProperty('--y', on.offsetTop + 'px'); } // the pill waits on the open page
+  },
   rday(el) { ui.reviewDay = +el.dataset.step ? addDays(ui.reviewDay, +el.dataset.step) : todayISO(); render(); },
   // The focus card opens yesterday's review, where the focus was written.
   'review-yesterday'() { ui.reviewDay = addDays(ui.day, -1); location.hash = 'review'; return 'keep-default'; },
@@ -2203,7 +2208,57 @@ document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
   if (e.target.closest('.habit-menu [data-act]:not(.keep)') && !e.target.closest('.dp, .tp')) setTimeout(closeHabitMenu);
 }, true);
-document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll, .tabs, .more-menu')) e.preventDefault(); });
+
+// ---------- the phone's bar and More: hold and slide, the pill follows the finger, letting go opens what is under it ----------
+// Resting on More opens its menu, and the same finger can go on up into it. Letting go far from both opens nothing.
+let glide = null;
+const phone = matchMedia('(max-width: 760px)'), bar = document.querySelector('.tabs'), moreMenu = () => document.querySelector('.more-menu:not(.leaving)');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function glideTo(x, y) {
+  const m = moreMenu(), tabs = [...bar.children], b = bar.getBoundingClientRect(), last = tabs.length - 1;
+  const inMenu = m && y < m.offsetTop + m.offsetHeight + 3 && y > m.offsetTop - 24 && x > m.offsetLeft - 24;
+  const at = inMenu ? last : clamp((x - b.left) / b.width * tabs.length - .5, 0, last), tab = tabs[Math.round(at)];
+  if (glide.bar) {
+    bar.style.setProperty('--tab', at);
+    tabs.forEach(t => t.classList.toggle('near', t === tab));
+    if (tab !== glide.tab) { // moved on to another tab
+      clearTimeout(glide.timer);
+      if (tab.dataset.act !== 'more') { closeHabitMenu(); glide.held = glide.wasOpen = false; }
+      else if (!glide.wasOpen) glide.timer = setTimeout(() => { if (!moreMenu()) actions.more(tab); glide.held = true; }, 250);
+      glide.tab = tab;
+    }
+  }
+  glide.to = inMenu ? [...m.children].findLast(i => y >= i.offsetTop + m.offsetTop) ?? m.firstElementChild : glide.bar && y > b.top - 60 ? tab : null;
+  if (!m) return;
+  if (inMenu) m.style.setProperty('--y', clamp(y - m.offsetTop - glide.to.offsetHeight / 2, m.firstElementChild.offsetTop, m.lastElementChild.offsetTop) + 'px');
+  m.classList.toggle('lit', !!inMenu);
+}
+function endGlide(open) {
+  const { to, held, wasOpen, timer } = glide;
+  clearTimeout(timer);
+  glide = null;
+  bar.classList.remove('held');
+  bar.querySelectorAll('.near').forEach(t => t.classList.remove('near'));
+  const more = to?.dataset.act === 'more';
+  if (!open || !to || more || to.matches('.active')) markTab(); // the pill goes home; otherwise the new page moves it
+  if (open && to && !(more && (held || wasOpen))) to.click();
+}
+document.addEventListener('pointerdown', e => {
+  const inBar = bar.contains(e.target);
+  if (!phone.matches || !e.isPrimary || e.button || !(inBar || e.target.closest('.more-menu:not(.leaving)'))) return;
+  glide = { bar: inBar, wasOpen: !!moreMenu() };
+  if (inBar) bar.classList.add('held');
+  glideTo(e.clientX, e.clientY);
+}, true); // before the listener that closes an open menu
+document.addEventListener('pointermove', e => { if (glide && e.isPrimary) glideTo(e.clientX, e.clientY); });
+document.addEventListener('pointerup', e => {
+  if (!glide || !e.isPrimary) return;
+  endGlide(true);
+  if (e.pointerType === 'mouse') { suppressClick = true; setTimeout(() => { suppressClick = false; }, 80); } // already opened here
+});
+document.addEventListener('pointercancel', () => { if (glide) endGlide(false); });
+document.addEventListener('touchend', e => { if (phone.matches && e.cancelable && e.target.closest('.tabs, .more-menu')) e.preventDefault(); }, { passive: false }); // no second, native click
 
 // ---------- Year: like the stars, press and slide at once; the day under the finger opens when you let go ----------
 // The year scrolls when the finger comes near its edge, or by the row of months. Letting go far above or below cancels.

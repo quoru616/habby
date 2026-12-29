@@ -123,6 +123,7 @@ html[data-design="blue"]:not([data-design="paper"]) .hero { background: transpar
 [data-design="blue"] .add-bar { color: #fff; border-color: rgb(255 255 255 / .5); }
 @media (max-width: 760px) {
   [data-design="blue"] { --bar: #14184a; --pill: rgb(217 242 107 / .16); }
+  [data-design="blue"]:not([data-theme="dark"]) .more-menu { --pill: var(--accent-soft); } /* lime is too faint on white */
   [data-design="blue"] .tab.active { color: #d9f26b; } [data-design="blue"] .tab.active svg { color: #d9f26b; }
 }
 @media (prefers-reduced-motion: reduce) { .m-body, .m-wave, .m-eye { animation: none; } }
