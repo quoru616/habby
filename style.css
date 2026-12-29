@@ -434,6 +434,7 @@ h2.eyebrow { font-size: 11.5px; }
 .pause-form .row { flex-wrap: wrap; }
 /* ill or a chill day */
 .rest-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+@media (max-width: 760px) { body[data-tab="today"] .rest-note { margin-bottom: 0; } } /* the page has its own gaps there */
 .rest { max-width: 560px; }
 .rest .sketch { display: block; width: 150px; height: auto; margin: 0 0 10px; }
 .rest .muted { margin: 6px 0 0; }
