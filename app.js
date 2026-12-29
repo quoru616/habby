@@ -1832,8 +1832,6 @@ const actions = {
   },
 };
 
-document.getElementById('sick-dialog').addEventListener('click', e => { if (e.target.id === 'sick-dialog') actions['sick-close'](); });
-document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows :active only when someone listens
 document.addEventListener('click', e => {
   document.querySelectorAll('.tp.open, .dp.open').forEach(x => { if (!x.contains(e.target)) x.classList.remove('open'); });
   const el = e.target.closest('[data-act]');
@@ -1849,6 +1847,9 @@ document.addEventListener('click', e => {
   }
   if (el.tagName === 'BUTTON' && result !== 'keep-default') e.preventDefault();
 });
+
+document.getElementById('sick-dialog').addEventListener('click', e => { if (e.target.id === 'sick-dialog') actions['sick-close'](); });
+document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows :active only when someone listens
 
 // ---------- Planner: drag a task or a thought to another day ----------
 // A mouse drags at once; a finger holds ~0.45 s first, so the page still scrolls. A hold without moving opens the task's menu.
