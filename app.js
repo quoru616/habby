@@ -123,6 +123,16 @@ async function checkVersion() {
   } catch {}
 }
 function commit() { save(); render(); }
+// A big change of the page (ill, better again): the old view melts into the new one instead of jumping.
+function smooth() {
+  const swap = () => {
+    render(); window.scrollTo(0, 0);
+    const page = document.getElementById('page');
+    page.classList.add('enter'); setTimeout(() => page.classList.remove('enter'), 1900); // long enough for the cup to draw itself
+  };
+  const go = () => document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(swap) : swap();
+  if (document.getElementById('sick-dialog').open) actions['sick-close'](go); else go(); // the sheet leaves first
+}
 // Data that arrived from the cloud (sync.js): show it without sending it back up.
 function applyRemote(data) {
   state = { ...Store.empty(), ...data }; Store.save(state, true);
@@ -399,7 +409,7 @@ function streakCard() {
       <span class="muted">${unit}<br><span class="small">${rule}</span></span>
     </div>`;
   return `<section class="card streak">
-    ${cardHead('Streaks', `<span class="row">${illness() ? '' : '<button class="link" data-act="sick-on">I\'m sick</button>'}<button class="link" data-act="pause-add">${ui.pauseAdd ? 'Cancel' : 'Pause'}</button></span>`)}
+    ${cardHead('Streaks', `<span class="row">${illness() ? '' : '<button class="link" data-act="sick-menu">I\'m sick</button>'}<button class="link" data-act="pause-add">${ui.pauseAdd ? 'Cancel' : 'Pause'}</button></span>`)}
     ${pauseRows()}
     ${row('day', s, dayWaiting(), `${s === 1 ? 'day' : 'days'} with most habits done`, `${plan ? `From ${habitsNeeded(plan)} of ${plan} today. ` : ''}Two misses in a row end it.`)}
     ${b.known ? row('read', b.run, b.waiting, `${b.run === 1 ? 'day' : 'days'} of reading`, 'Two misses in a row end it.') : ''}
@@ -421,7 +431,7 @@ function pauseRows() {
 function restNote(d) {
   const p = pauseOn(d), ill = illness();
   if (!p) return '';
-  if (ill?.from <= d) return `<div class="rest-note"><span class="grow hand">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="link" data-act="peek">Hide my plans</button><button class="link" data-act="sick-off">I'm better</button></div>`;
+  if (ill?.from <= d) return `<div class="rest-note"><span class="grow hand">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="chip" data-act="peek">Hide my plans</button><button class="chip on" data-act="sick-off">I'm better</button></div>`;
   return `<div class="rest-note"><span class="hand"><b>${p.sick ? 'Take it easy' : p.title ? `${esc(p.title)}, a chill day` : 'A paused day'}.</b> Nothing is a must, your streaks are safe.</span></div>`;
 }
 // Ill: instead of the plans. Only one-off calendar items stay (a dentist, a meeting), because they may need a call to cancel.
@@ -511,6 +521,7 @@ function renderTop() {
   const g = document.getElementById('greeting'), art = document.getElementById('top-sketch');
   if (ui.tab !== 'today') g.textContent = TITLES[ui.tab][Design.fancy ? 1 : 0];
   if (art.dataset.tab !== ui.tab) { art.dataset.tab = ui.tab; art.innerHTML = ui.tab === 'today' ? '' : sketch(ui.tab); }
+  document.querySelector('[data-act="sick-menu"]').classList.toggle('on', !!illness());
   document.querySelector('.pg-art')?.remove();
   if (Design.fancy) {
     Design.mark(g);
@@ -948,8 +959,8 @@ function renderCalendar() {
             ${evCheck(sel, e)}
             <span class="time">${e.time ? esc(e.time) : 'all day'}</span>
             <span class="dot ${evColor(e)}"></span>
-            <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}</span>
-            ${e.holiday ? `<button class="chip${paused(sel) ? ' on' : ''}" data-act="chill" data-date="${sel}" aria-pressed="${paused(sel)}" title="On: nothing is a must and streaks are safe">Chill day</button>` : `<button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
+            <span class="grow">${esc(e.title)}${repeats(e) ? ` <span class="muted small">${repeats(e)}</span>` : ''}${evWhy(sel, e)}${e.holiday ? `<br><span class="muted small">${paused(sel) ? 'Streaks are safe' : 'Streaks count'}</span>` : ''}</span>
+            ${e.holiday ? `<button class="switch" role="switch" data-act="chill" data-date="${sel}" aria-checked="${paused(sel)}">Chill day<i></i></button>` : `<button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>`}
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
         <form class="form-row" data-form="add-event">
@@ -1585,25 +1596,41 @@ const actions = {
   'rename-habit'(el) { const { id } = el.dataset; editText(id, 'title', () => state.habits.find(x => x.id === id)); },
   'pause-add'() { ui.pauseAdd = !ui.pauseAdd; render(); },
   'sick-on'() {
-    if (illness()) return;
-    (state.pauses ??= []).push({ id: uid(), from: todayISO(), to: OPEN, sick: true, at: new Date().toISOString() });
+    if (!illness()) (state.pauses ??= []).push({ id: uid(), from: todayISO(), to: OPEN, sick: true, at: new Date().toISOString() });
     ui.peek = false; ui.pauseAdd = false;
-    commit(); window.scrollTo(0, 0);
+    save(); smooth();
   },
   // the day you get better is still free: the plans are back, but nothing on it counts as missed
   'sick-off'() {
     state.pauses.forEach(p => { if (p.sick && p.to === OPEN) p.to = todayISO(); });
-    ui.peek = false; commit();
+    ui.peek = false;
+    save(); smooth();
     toast('Good to have you back. Today still does not count against you.', 5000);
   },
-  peek() { ui.peek = !ui.peek; render(); },
-  'sick-menu'(el) {
-    openMenu(el, illness() ? '<button data-act="sick-off">I\'m better</button>' : '<button data-act="sick-on">I\'m sick</button><p class="muted small">Hides your plans and keeps your streaks until you are better.</p>');
+  peek() { ui.peek = !ui.peek; smooth(); },
+  // asks first, in plain words, so nobody has to guess what the thermometer does
+  'sick-menu'() {
+    const dlg = document.getElementById('sick-dialog'), ill = illness();
+    dlg.innerHTML = `<div class="card">${sketch('rest')}
+      <h2 class="section-title" id="sick-title">${ill ? 'Feeling better?' : 'Feeling sick?'}</h2>
+      ${ill ? `<p class="muted">Sick since ${short(ill.from)}. Your plans come back, and today still does not count against you.</p>`
+        : `<ul class="sick-list"><li>Your plans are hidden until you are better.</li><li>No streak is lost.</li><li>One-off things like a dentist stay visible.</li></ul>`}
+      <button class="btn" data-act="${ill ? 'sick-off' : 'sick-on'}">${ill ? "I'm better, show my plans" : "I'm sick, hide my plans"}</button>
+      <button class="btn ghost" data-act="sick-close">${ill ? 'Not yet' : 'Not now'}</button></div>`;
+    dlg.showModal();
   },
+  'sick-close'(then) {
+    const dlg = document.getElementById('sick-dialog');
+    dlg.classList.add('closing');
+    setTimeout(() => { dlg.classList.remove('closing'); dlg.close(); if (typeof then === 'function') then(); }, 200);
+  },
+  // the switch slides first, the page is redrawn after it
   chill(el) {
     const d = el.dataset.date, p = state.pauses.find(p => p.id === 'hol-' + d);
-    if (p) p.to = p.to ? '' : d;
-    commit();
+    if (!p) return;
+    p.to = p.to ? '' : d;
+    el.setAttribute('aria-checked', !!p.to);
+    save(); setTimeout(render, 280);
   },
   'delete-pause'(el) { state.pauses = state.pauses.filter(p => p.id !== el.dataset.id); commit(); },
   'habit-menu'(el) { openHabitMenu(el); }, // habits not planned on the shown day: open their menu with a tap
@@ -1805,6 +1832,8 @@ const actions = {
   },
 };
 
+document.getElementById('sick-dialog').addEventListener('click', e => { if (e.target.id === 'sick-dialog') actions['sick-close'](); });
+document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows :active only when someone listens
 document.addEventListener('click', e => {
   document.querySelectorAll('.tp.open, .dp.open').forEach(x => { if (!x.contains(e.target)) x.classList.remove('open'); });
   const el = e.target.closest('[data-act]');
