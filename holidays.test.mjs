@@ -18,3 +18,14 @@ assert.deepEqual(year(2027).filter(x => /ther/.test(x)), ["05-09 Mother's Day", 
 assert.deepEqual(year(2026).filter(x => /ther/.test(x)), ["05-10 Mother's Day", "06-21 Father's Day"]);
 assert.equal(year(2027).length, 11);
 console.log('holidays ok');
+
+// Every holiday becomes a chill day once; one switched off in the calendar (empty `to`) stays off.
+const fill = src.slice(src.indexOf('function fillHolidays'), src.indexOf('// Everything the calendar shows'));
+const state = { pauses: [{ id: 'hol-2027-02-14', from: '2027-02-14', to: '' }] };
+const run = new Function('state', 'todayISO', 'holidaysOn', 'addDays', fill + 'return fillHolidays()');
+const go = () => run(state, () => '2026-12-29', holidaysOn, addDays);
+assert.deepEqual([go(), go()], [true, false]);
+const on = d => state.pauses.some(p => p.from <= d && d <= p.to);
+assert.deepEqual(['2027-01-01', '2027-05-02', '2027-02-14', '2027-01-02'].map(on), [true, true, false, false]);
+assert.equal(new Set(state.pauses.map(p => p.id)).size, state.pauses.length);
+console.log('chill days ok');

@@ -45,13 +45,13 @@ Deno.serve(async req => {
 
   // 1) one-off reminders that are due (older than a day are skipped, not spammed)
   const now = new Date();
-  const { data: due, error } = await db.from('reminders').select('id, text, task_id').eq('user_id', me)
+  const { data: due, error } = await db.from('reminders').select('id, text, task_id, created_at').eq('user_id', me)
     .is('sent_at', null).lte('remind_at', now.toISOString())
     .gte('remind_at', new Date(now.getTime() - 864e5).toISOString());
   if (error) return new Response(error.message, { status: 500 });
-  const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days').eq('user_id', me).maybeSingle()).data : null;
+  const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days, pauses:data->pauses').eq('user_id', me).maybeSingle()).data : null;
   for (const r of due ?? []) {
-    const text = reminderText(board, r);
+    const text = reminderText(board, r, date);
     if (text) await send(`⏰ <b>${esc(text)}</b>`);
     await db.from('reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id);
     sent.push('reminder: ' + r.text);
@@ -61,7 +61,7 @@ Deno.serve(async req => {
   // Most minutes only need the calendar, so the whole dashboard (with photos) is read just at message times.
   const backup = force === 'backup' || (new Date(date + 'T12:00:00Z').getUTCDay() === 0 && time === '20:00');
   const full = !!force || backup || Object.values(TIMES).includes(time);
-  const { data: row, error: readError } = await db.from('dashboards').select(full ? 'data' : 'events:data->events')
+  const { data: row, error: readError } = await db.from('dashboards').select(full ? 'data' : 'events:data->events, pauses:data->pauses')
     .eq('user_id', me).maybeSingle();
   if (readError) return new Response(readError.message, { status: 500 });
   const data = full ? row?.data : row;
