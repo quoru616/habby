@@ -47,19 +47,27 @@ function tasksOn(data, date) {
     .map(r => ({ id: r.id + '-' + date, title: r.title, done: false })));
 }
 
+// The pause a day is in (a holiday, a trip), and the illness that is still on: `sick` without an end yet also silences the plans.
+const pauseOn = (data, date) => data?.pauses?.find(p => p.from <= date && date <= p.to);
+const sickOn = (data, date) => data?.pauses?.find(p => p.sick && p.to === '9999-12-31' && p.from <= date);
+
 // force: 'morning' | 'evening' sends that message now (for testing).
 function dashboardMessages(data, date, time, force = '') {
   const out = [];
   const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
   // a paused day (holiday, illness: pauses = [{ from, to }], set on Habits) asks about nothing
-  const paused = data.pauses?.some(p => p.from <= date && date <= p.to);
+  const paused = pauseOn(data, date), sick = sickOn(data, date);
   const habits = paused ? [] : (data.habits ?? []).filter(h => !h.days?.length || h.days.includes(dow(date)));
   const doneHabits = data.habitLog?.[date]?.done ?? [];
-  const events = eventsOn(data, date);
+  // ill: only one-off things (a dentist), because they may need a call to cancel
+  const events = eventsOn(data, date).filter(e => !sick || !(e.weekly || e.workdays));
 
-  if (time === TIMES.morning || force === 'morning') {
+  if (sick && (time === TIMES.morning || force === 'morning')) {
+    if (events.length) out.push('🍵 <b>Одужуй.</b> Плани сховано, але в календарі сьогодні є:\n' + events.map(e => `• ${e.time || 'весь день'} ${esc(e.title)}`).join('\n'));
+  } else if (time === TIMES.morning || force === 'morning') {
     const lines = ['☀️ <b>Доброго ранку!</b>'];
+    if (paused) lines.push(`${paused.title ? esc(paused.title) + ': с' : 'С'}ьогодні чіл-день, нічого не обов'язково, стріки не згорять.`);
     const open = tasks.filter(t => !t.done);
     lines.push(open.length ? '\n<b>Задачі на сьогодні</b>\n' + open.map(t => `• ${esc(t.title)}${t.remind ? ` <i>(${t.remind})</i>` : ''}`).join('\n')
       : '\nЗадач на сьогодні ще немає. Напиши мені, що плануєш, і я додам.');
@@ -75,7 +83,7 @@ function dashboardMessages(data, date, time, force = '') {
   }
 
   // One evening message instead of two: what is not ticked yet, then the review nudge.
-  if (time === TIMES.evening || force === 'evening') {
+  if (!sick && (time === TIMES.evening || force === 'evening')) {
     const lines = [];
     const left = habits.filter(h => !doneHabits.includes(h.id));
     if (left.length) lines.push(`Звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}`);
@@ -94,8 +102,11 @@ function dashboardMessages(data, date, time, force = '') {
 }
 
 // What a due reminder says now: the task's current name, or null when the task is done or deleted since.
-function reminderText(data, r) {
+// Ill: tasks planned before the illness stay silent; what was set during it (medicine) still comes.
+function reminderText(data, r, date) {
   if (!r.task_id || !data?.days) return r.text;
+  const sick = sickOn(data, date);
+  if (sick && Date.parse(r.created_at) < Date.parse(sick.at)) return null;
   const t = Object.values(data.days).flatMap(d => d.tasks ?? []).find(t => t.id === r.task_id);
   return !t || t.done ? null : t.title;
 }
@@ -152,13 +163,13 @@ Deno.serve(async req => {
 
   // 1) one-off reminders that are due (older than a day are skipped, not spammed)
   const now = new Date();
-  const { data: due, error } = await db.from('reminders').select('id, text, task_id').eq('user_id', me)
+  const { data: due, error } = await db.from('reminders').select('id, text, task_id, created_at').eq('user_id', me)
     .is('sent_at', null).lte('remind_at', now.toISOString())
     .gte('remind_at', new Date(now.getTime() - 864e5).toISOString());
   if (error) return new Response(error.message, { status: 500 });
-  const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days').eq('user_id', me).maybeSingle()).data : null;
+  const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days, pauses:data->pauses').eq('user_id', me).maybeSingle()).data : null;
   for (const r of due ?? []) {
-    const text = reminderText(board, r);
+    const text = reminderText(board, r, date);
     if (text) await send(`⏰ <b>${esc(text)}</b>`);
     await db.from('reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id);
     sent.push('reminder: ' + r.text);
@@ -168,7 +179,7 @@ Deno.serve(async req => {
   // Most minutes only need the calendar, so the whole dashboard (with photos) is read just at message times.
   const backup = force === 'backup' || (new Date(date + 'T12:00:00Z').getUTCDay() === 0 && time === '20:00');
   const full = !!force || backup || Object.values(TIMES).includes(time);
-  const { data: row, error: readError } = await db.from('dashboards').select(full ? 'data' : 'events:data->events')
+  const { data: row, error: readError } = await db.from('dashboards').select(full ? 'data' : 'events:data->events, pauses:data->pauses')
     .eq('user_id', me).maybeSingle();
   if (readError) return new Response(readError.message, { status: 500 });
   const data = full ? row?.data : row;

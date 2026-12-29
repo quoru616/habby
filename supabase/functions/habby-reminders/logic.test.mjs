@@ -81,6 +81,26 @@ console.log('logic ok');
   console.log('pause ok');
 }
 
+// ill: silent about tasks, habits, routine and the review; only a one-off event is still announced. A holiday says it is a chill day.
+{
+  const d = { habits: [{ id: 'a', title: 'Read' }], habitLog: {}, days: { '2026-12-14': { tasks: [{ id: 't', title: 'Essay', done: false }] } },
+    events: [{ id: 'm', date: '2026-12-07', time: '16:00', title: 'Math', weekly: true }, { id: 'x', date: '2026-12-15', time: '16:00', title: 'Dentist' }],
+    pauses: [{ id: 'hol-2026-12-14', from: '2026-12-14', to: '2026-12-14', title: 'Holiday' }, { id: 'p', from: '2026-12-13', to: '9999-12-31', sick: true, at: '2026-12-13T10:00:00Z' }] };
+  for (const t of ['08:00', '15:00', '21:30']) assert.deepEqual(dashboardMessages(d, '2026-12-14', t), []);
+  assert.ok(dashboardMessages(d, '2026-12-15', '08:00')[0].includes('Dentist') && dashboardMessages(d, '2026-12-15', '15:00').length === 1);
+  const { reminderText } = await import('./logic.js'), rem = created_at => reminderText(d, { text: 'Essay', task_id: 't', created_at }, '2026-12-14');
+  assert.deepEqual([rem('2026-12-12T10:00:00+00:00'), rem('2026-12-13T12:00:00+00:00')], [null, 'Essay']);
+  d.pauses[1].to = '2026-12-14'; // better again: the plans are back the same day
+  assert.equal(rem('2026-12-12T10:00:00+00:00'), 'Essay');
+  d.pauses[1].to = '2026-12-13';
+  const m = dashboardMessages(d, '2026-12-14', '08:00')[0];
+  assert.ok(m.includes('Holiday: сьогодні чіл-день') && m.includes('Essay') && !m.includes('Read'));
+  assert.equal(rem('2026-12-12T10:00:00+00:00'), 'Essay');
+  d.pauses[0].to = ''; // a holiday switched off in the calendar is an ordinary day
+  assert.ok(dashboardMessages(d, '2026-12-14', '08:00')[0].includes('Read'));
+  console.log('sick ok');
+}
+
 // Repeating tasks: weekly on the same weekday, monthly on the 31st falls on the last day of short months
 {
   const { tasksOn, dashboardMessages } = await import('./logic.js');
