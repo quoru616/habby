@@ -60,7 +60,7 @@ html:not([data-design="paper"]) body:not([data-tab="today"]) .top { align-items:
 [data-design="scribble"] .wday { border-color: transparent; }
 [data-design="scribble"] .wday.sel { border: 2px solid var(--accent); border-radius: 48% 52% 46% 54% / 55% 46% 54% 45%; }
 [data-design="scribble"] .bg-scrib { position: fixed; right: -90px; bottom: -90px; width: 460px; height: 460px; z-index: -1; opacity: .1; }
-@media (max-width: 760px) { [data-design="scribble"] .side { background: var(--bg); } [data-design="scribble"] .bg-scrib { width: 280px; height: 280px; } }
+@media (max-width: 760px) { [data-design="scribble"] { --pill: color-mix(in srgb, var(--mark) 55%, transparent); } [data-design="scribble"] .tab.active span { background: none; } [data-design="scribble"] .bg-scrib { width: 280px; height: 280px; } }
 
 /* ---- 2. Bloom: sky, wide black type, a flower with legs ---- */
 [data-design="bloom"] {
@@ -89,8 +89,7 @@ html:not([data-design="paper"]) .pill.done > span:last-child::before { content: 
 [data-design="bloom"] .t-sched .list-row:has(.c-teal) { border-left-color: #22a58c; } [data-design="bloom"] .t-sched .list-row:has(.c-pink) { border-left-color: #ff6fa7; } [data-design="bloom"] .t-sched .list-row:has(.c-blue) { border-left-color: #4a7bf0; }
 [data-design="bloom"] .t-sched .list-row:has(.time) .dot { display: none; }
 @media (max-width: 760px) {
-  [data-design="bloom"] .side { background: var(--card); border: 0; border-radius: 26px; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); padding: 6px; box-shadow: 0 12px 34px rgb(40 50 120 / .22); }
-  [data-design="bloom"] .tab.active { background: var(--text); border-radius: 20px; }
+  [data-design="bloom"] .tab.active { color: var(--text); } [data-design="bloom"] .tab.active svg { color: var(--accent); }
 }
 
 /* ---- 3. Deep blue: the whole room is ink, cards are paper ---- */
@@ -123,8 +122,8 @@ html[data-design="blue"]:not([data-design="paper"]) .hero { background: transpar
 [data-design="blue"] :is(.inbox, .notes) :is(.goal-section-head, .goal-section-head *) { color: var(--text); border-color: var(--line); }
 [data-design="blue"] .add-bar { color: #fff; border-color: rgb(255 255 255 / .5); }
 @media (max-width: 760px) {
-  [data-design="blue"] .side { background: #14184a; border: 0; }
-  [data-design="blue"] .tab.active { background: transparent; color: #d9f26b; } [data-design="blue"] .tab.active svg { color: #d9f26b; }
+  [data-design="blue"] { --bar: #14184a; --pill: rgb(217 242 107 / .16); }
+  [data-design="blue"] .tab.active { color: #d9f26b; } [data-design="blue"] .tab.active svg { color: #d9f26b; }
 }
 @media (prefers-reduced-motion: reduce) { .m-body, .m-wave, .m-eye { animation: none; } }
 
@@ -162,6 +161,7 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) .habit:not(.don
 [data-look="ink"] input:is([type="text"], [type="date"], [type="time"]) { background: #15225c; }
 [data-look="ink"] .btn:not(.ghost) { background: #ffd76a; color: #15225c; }
 [data-look="ink"] .tab { color: #b9c4f2; } [data-look="ink"] .tab.active { background: #fff6d8; color: #15225c; } [data-look="ink"] .tab.active svg { color: #3451b2; }
+@media (max-width: 760px) { [data-look="ink"] { --pill: rgb(157 180 255 / .26); } [data-look="ink"] .tab.active { color: #fff; } [data-look="ink"] .tab.active svg { color: #ffd76a; } }
 html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .habit) { background: color-mix(in oklab, var(--hc) 68%, var(--bg)); --hc2: color-mix(in oklab, var(--hc) 62%, #fff); }
 :is([data-look="ink"], [data-look="sky"][data-theme="dark"]) .habit-fill { background: var(--hc2); }
 :is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .habit).done { color: #10194a; }
@@ -196,7 +196,7 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .hab
 [data-look="sky"] .card { border: 0; box-shadow: 0 6px 24px rgb(20 38 79 / .10); }
 [data-look="sky"] .btn:not(.ghost) { background: var(--accent); color: var(--card); }
 @media (max-width: 760px) {
-  [data-look="sky"] .side { background: var(--card); } [data-look="sky"] .tab { color: var(--muted); } [data-look="sky"] .tab.active { background: none; color: var(--accent); }
+  [data-look="sky"] .tab { color: var(--muted); } [data-look="sky"] .tab.active { color: var(--accent); }
   [data-look="sky"] .sky { height: 300px; } .sun { width: 46px; height: 46px; margin: 0 -23px; top: 76px; } .c2 { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .sun, .sky { transition: none !important; } }

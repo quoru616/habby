@@ -1355,10 +1355,18 @@ const MORE_ICON = {
 };
 const MORE = { lists: 'Lists', year: 'Year', journal: 'Journal' };
 
+function markTab() {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const on = t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab);
+    t.classList.toggle('active', on);
+    if (on) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
+  });
+}
+
 function render() {
   const t = todayISO();
   if ([t, addDays(t, 1), ui.day, ...(ui.view === 'week' ? weekDays(ui.day) : [])].filter(d => d >= t).map(fillRepeats).includes(true) | sweepToInbox() | fillHolidays()) save();
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab)));
+  markTab();
   renderTop();
   document.body.dataset.tab = ui.tab; // lets the phone layout differ per tab
   // A half-written form (a task, an event…) is put back as it was, whatever caused the redraw.
@@ -1400,16 +1408,27 @@ function runAnims() {
   });
 }
 
+let swapTimer, enterTimer;
 function route() {
-  const hash = location.hash.slice(1), tab = MOVED[hash] ?? hash;
+  const hash = location.hash.slice(1), tab = MOVED[hash] ?? hash, shown = document.body.dataset.tab;
   ui.tab = PAGES[tab] ? tab : 'today';
   if (ui.tab === 'habits') ui.habitDay = todayISO(); // always open on today, so a tick never lands on an old day
-  render();
-  const sec = document.getElementById('sec-' + hash);
-  const page = document.getElementById('page');
-  page.classList.add('enter');
-  setTimeout(() => page.classList.remove('enter'), 700); // only animate on tab switch, not on every click
-  if (sec) sec.scrollIntoView(); else window.scrollTo(0, 0);
+  markTab(); // the pill sets off at once, while the old page fades
+  clearTimeout(swapTimer);
+  const swap = () => {
+    render();
+    const page = document.getElementById('page'), sec = document.getElementById('sec-' + hash);
+    document.body.classList.remove('leaving');
+    page.classList.add('enter');
+    clearTimeout(enterTimer);
+    enterTimer = setTimeout(() => page.classList.remove('enter'), 700); // only animate on tab switch, not on every click
+    if (sec) sec.scrollIntoView(); else window.scrollTo(0, 0);
+  };
+  if (!shown || shown === ui.tab || matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+  const at = t => Object.keys(PAGES).indexOf(t);
+  document.body.style.setProperty('--from', at(ui.tab) > at(shown) ? '14px' : '-14px'); // the new page comes from the side of its tab
+  document.body.classList.add('leaving');
+  swapTimer = setTimeout(swap, 130);
 }
 
 // ---------- actions (buttons and checkboxes) ----------
@@ -2489,6 +2508,7 @@ document.getElementById('import-file').addEventListener('change', async e => {
 setInterval(() => { renderTop(); rollDay(); }, 60000);
 addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
+document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active
 route();
 checkVersion();
 setInterval(checkVersion, 10 * 60e3);
