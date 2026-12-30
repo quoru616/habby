@@ -246,6 +246,7 @@ textarea { width: 100%; resize: vertical; min-height: 72px; }
 
 /* ---------- Today ---------- */
 .hand { font-family: var(--hand); }
+.hand cite { font: 400 12px/1 var(--sans); opacity: .75; white-space: nowrap; }
 .hero {
   display: block; padding: 26px 28px; border-radius: var(--radius); margin-bottom: 20px; text-decoration: none;
   background: #dde7fa; color: #24357a;

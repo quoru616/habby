@@ -29,56 +29,48 @@ const ICON = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   arrow: '→',
 };
-// Edit this list freely: one quote per line.
+// Edit this list freely: one quote per line, and after | who said it. Real lines from films and books; the owner found motivational ones cringe.
 const QUOTES = [
   'Do it for your future self.',
+  'Get busy living, or get busy dying. | The Shawshank Redemption',
+  'We suffer more often in imagination than in reality. | Seneca',
+  'Done is better than perfect. | Facebook office poster',
+  'Just keep swimming. | Finding Nemo',
+  "And now that you don't have to be perfect, you can be good. | John Steinbeck",
   "It's not hard. It's just new.",
-  "You don't have to feel ready. Just start.",
-  'Show up. Even on the bad days.',
-  'Small steps, every day.',
-  'Discipline is remembering what you want.',
-  'Slow progress is still progress.',
-  'Make today count.',
-  'Dream big. Start small. Act now.',
-  'The best time to start was yesterday. The next best is now.',
-  "You're one day closer to your goals.",
-  'Done is better than perfect.',
-  "Don't count the days. Make the days count.",
-  'Be stronger than your excuses.',
-  'Future you is watching.',
-  'Little by little, a little becomes a lot.',
-  'Stay hungry. Stay foolish.',
-  "Work hard in silence. Let success make the noise.",
-  'One day or day one. You decide.',
-  'Consistency is the real talent.',
-  'Your only competition is who you were yesterday.',
-  'Move fast. Learn faster.',
-  "Build the life you don't need a vacation from.",
-  'Focus on the step in front of you, not the whole staircase.',
-  'Start before you are ready.',
-  'You have survived every hard day so far.',
-  'Go one more.',
-  'Begin again, as many times as it takes.',
-  'What you do daily, you become.',
-  'Ten minutes still count.',
-  'Tired is fine. Stopping is optional.',
-  'It gets easier. But you have to do it every day.',
-  'Nobody is coming. Go get it yourself.',
-  "Be proud of how far you've come.",
-  'Courage first. Confidence comes later.',
-  'You can do hard things.',
-  'Make it exist first. Make it good later.',
-  'The work you avoid is the work you need.',
-  'A year from now you will be glad you started today.',
-  'Fall seven times, stand up eight.',
-  'Doubt kills more dreams than failure ever will.',
-  'Trust the days when nothing seems to change.',
-  'Aim high. Miss. Aim again.',
-  'If it scares you a little, go.',
-  'Your pace is still a pace.',
-  'Keep the promise you made to yourself.',
-  'Everything you know was once new to you.',
-  'Finish what you started, then rest.',
+  'The best way out is always through. | Robert Frost',
+  'You solve one problem, and you solve the next one. | The Martian',
+  'I am large, I contain multitudes. | Walt Whitman',
+  "Don't panic. | The Hitchhiker's Guide to the Galaxy",
+  'How we spend our days is, of course, how we spend our lives. | Annie Dillard',
+  "What would you do if you weren't afraid? | Facebook office poster",
+  'Forever is composed of nows. | Emily Dickinson',
+  'Do. Or do not. There is no try. | Yoda',
+  'I know of a cure for everything: salt water. | Isak Dinesen',
+  'Life moves pretty fast. | Ferris Bueller',
+  'Try again. Fail again. Fail better. | Samuel Beckett',
+  "If you guys were the inventors of Facebook, you'd have invented Facebook. | The Social Network",
+  'No need to hurry. No need to sparkle. | Virginia Woolf',
+  'What stands in the way becomes the way. | Marcus Aurelius',
+  "Nobody's perfect. | Some Like It Hot",
+  "There is a crack in everything. That's how the light gets in. | Leonard Cohen",
+  'Stay hungry. Stay foolish. | Whole Earth Catalog',
+  'We are what we pretend to be. | Kurt Vonnegut',
+  "Roads? Where we're going, we don't need roads. | Back to the Future",
+  'Just keep going. No feeling is final. | Rilke',
+  "The great isn't something accidental; it must be willed. | Vincent van Gogh",
+  'After all, tomorrow is another day. | Gone with the Wind',
+  'Nothing can be changed until it is faced. | James Baldwin',
+  'It gets easier. But you gotta do it every day. | BoJack Horseman',
+  'Not all those who wander are lost. | J. R. R. Tolkien',
+  'Simplify, simplify. | Thoreau',
+  'Carpe diem. Seize the day, boys. | Dead Poets Society',
+  'Attention is the beginning of devotion. | Mary Oliver',
+  "I'm not afraid of storms, for I'm learning how to sail my ship. | Little Women",
+  "Joy's soul lies in the doing. | Shakespeare",
+  'We are all in the gutter, but some of us are looking at the stars. | Oscar Wilde',
+  'There is no road. The road is made by walking. | Antonio Machado',
+  'I dwell in Possibility. | Emily Dickinson',
 ];
 const HABIT_COLORS = ['#c9524b', '#5b74d6', '#a259b5', '#3c9a85', '#c77a42', '#c4577f', '#6f8a3a'];
 
@@ -555,7 +547,7 @@ const holidayOff = d => state.pauses?.find(p => p.id.startsWith('hol-') && p.fro
 function restNote(d, quote = '') {
   const p = holidayOff(d), ill = illness();
   if (ill?.from <= d) return `<div class="rest-note"><span class="grow hand">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="chip" data-act="peek">Hide my plans</button><button class="chip on" data-act="sick-off">I'm better</button></div>`;
-  if (!p) return quote && `<div class="rest-note"><span class="hand">${esc(quote)}</span></div>`;
+  if (!p) return quote && `<div class="rest-note"><span class="hand">${quote}</span></div>`;
   return `<div class="rest-note"><span class="hand"><b>${esc(p.title)}, a chill day.</b> Nothing is a must, your streaks are safe.</span></div>`;
 }
 // Ill: instead of the plans. Only one-off calendar items stay (a dentist, a meeting), because they may need a call to cancel.
@@ -592,10 +584,11 @@ function dateNav(value, act) {
   </div>`;
 }
 
-// Every page has its own quote for the day: they stand 6 apart in the list, so no two pages show the same one.
+// Every page has its own quote for the day: they stand 5 apart in the list, so no two pages show the same one.
 function todayQuote(tab = 'today') {
   const today = todayISO();
-  return QUOTES[(daysBetween(today.slice(0, 4) + '-01-01', today) + Object.keys(PAGES).indexOf(tab) * 6) % QUOTES.length];
+  const [text, by] = QUOTES[(daysBetween(today.slice(0, 4) + '-01-01', today) + Object.keys(PAGES).indexOf(tab) * 5) % QUOTES.length].split(' | ');
+  return `<span>${esc(text)}</span>` + (by ? ` <cite>${esc(by)}</cite>` : '');
 }
 
 // Adds a class to the checkbox you just clicked, so only it plays the "pop" animation.
@@ -647,7 +640,7 @@ function renderTop() {
   if (ui.tab !== 'today') g.textContent = TITLES[ui.tab][Design.fancy ? 1 : 0];
   if (art.dataset.tab !== ui.tab) { art.dataset.tab = ui.tab; art.innerHTML = ui.tab === 'today' ? '' : sketch(ui.tab); }
   // a small quote under the name; Today and Habits have theirs on the page, and an ill day needs no push
-  document.getElementById('top-quote').textContent = ['today', 'habits'].includes(ui.tab) || resting(today) ? '' : todayQuote(ui.tab);
+  document.getElementById('top-quote').innerHTML = ['today', 'habits'].includes(ui.tab) || resting(today) ? '' : todayQuote(ui.tab);
   document.querySelector('[data-act="sick-menu"]').classList.toggle('on', !!illness());
   document.querySelector('.pg-art')?.remove();
   if (Design.fancy) {
@@ -871,7 +864,7 @@ function renderToday() {
     <a class="hero" href="#review" data-act="review-yesterday">
       ${doodle()}
       <span class="eyebrow">Quote of the day</span>
-      <span class="hand">${esc(todayQuote())}</span>
+      <span class="hand">${todayQuote()}</span>
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
     <div class="today-grid">
@@ -1505,7 +1498,7 @@ function render() {
     forms().find(x => key(x) === key(f))?.replaceWith(f);
     if (f.isConnected && f.contains(active)) active.focus({ preventScroll: true });
   }
-  const quote = document.querySelector('.hero .hand');
+  const quote = document.querySelector('.hero .hand span');
   if (quote && Design.fancy) Design.mark(quote);
   // the habit graph is wider than a phone: start at the newest weeks, not the oldest
   document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
