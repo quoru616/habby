@@ -194,7 +194,8 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .hab
 [data-look="sky"] .squiggle path { stroke: var(--on); } [data-look="sky"] .squiggle .pen-end { fill: var(--sun); }
 [data-look="sky"] .hero { background: none; color: var(--on); padding: 0; min-height: 150px; }
 [data-look="sky"] .hero-focus { opacity: 1; }
-/* on a wide screen the quote lies on the drawn sky; on a phone it is below it, so there it keeps its drawing */
+@media (max-width: 760px) { [data-look="sky"] .hero { background: var(--card); color: var(--text); padding: 18px 22px; min-height: 0; } } /* over the hills the words were hard to read */
+/* on a wide screen the quote lies on the drawn sky; on a phone it is a card, so there it keeps its drawing */
 @media (min-width: 761px) { [data-look="sky"] .doodle { display: none; } }
 @media (max-width: 760px) { [data-look="sky"] .doodle { right: 0; } }
 [data-look="sky"] .card { border: 0; box-shadow: 0 6px 24px rgb(20 38 79 / .10); }

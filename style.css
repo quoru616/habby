@@ -854,10 +854,11 @@ body:not([data-tab="today"]) .top { margin-bottom: 18px; }
 
 /* ---------- phone: same design, handier order ---------- */
 @media (max-width: 760px) {
-  /* Today: tasks and habits first, then the quote, then the rest */
+  /* Today: the quote, tasks and habits, then the rest; on a holiday its line is on top and the quote waits lower */
   body[data-tab="today"] #page { display: flex; flex-direction: column; gap: 20px; }
   body[data-tab="today"] #page > .today-grid { display: contents; }
-  body[data-tab="today"] .hero { order: 1; margin-bottom: 0; }
+  body[data-tab="today"] .hero { margin-bottom: 0; }
+  body[data-tab="today"] .rest-note + .hero { order: 1; }
 }
 
 /* ---------- toast: Undo after a delete, new version ---------- */

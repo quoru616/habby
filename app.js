@@ -525,12 +525,14 @@ function pauseRows() {
     </form>` : ''}${list.map(p => `<div class="row pause-row"><span class="grow">${p.sick ? 'Sick' : p.from <= today && today <= p.to ? 'Paused' : 'Pause'} ${p.to === OPEN ? `since ${short(p.from)}` : p.from === p.to ? short(p.from) : `${short(p.from)} – ${short(p.to)}`}</span>
       <button class="icon-btn danger" data-act="delete-pause" data-id="${p.id}" title="Delete this pause" aria-label="Delete this pause">${ICON.del}</button></div>`).join('')}`;
 }
-// One line above the day when it is not an ordinary one: ill with the plans open, a holiday, a pause.
-function restNote(d) {
-  const p = pauseOn(d), ill = illness();
-  if (!p) return '';
+// One line above the day: ill with the plans open, a holiday, and on every other day a quote (the owner wants "nothing is a must"
+// only on holidays, so a pause or the day you got better says nothing). Today has its quote in the banner already.
+const holidayOff = d => state.pauses?.find(p => p.id.startsWith('hol-') && p.from <= d && d <= p.to);
+function restNote(d, quote = '') {
+  const p = holidayOff(d), ill = illness();
   if (ill?.from <= d) return `<div class="rest-note"><span class="grow hand">Sick since ${short(ill.from)}. Your streaks are safe.</span><button class="chip" data-act="peek">Hide my plans</button><button class="chip on" data-act="sick-off">I'm better</button></div>`;
-  return `<div class="rest-note"><span class="hand"><b>${p.sick ? 'Take it easy' : p.title ? `${esc(p.title)}, a chill day` : 'A paused day'}.</b> Nothing is a must, your streaks are safe.</span></div>`;
+  if (!p) return quote && `<div class="rest-note"><span class="hand">${esc(quote)}</span></div>`;
+  return `<div class="rest-note"><span class="hand"><b>${esc(p.title)}, a chill day.</b> Nothing is a must, your streaks are safe.</span></div>`;
 }
 // Ill: instead of the plans. Only one-off calendar items stay (a dentist, a meeting), because they may need a call to cancel.
 function restCard() {
@@ -835,7 +837,7 @@ function weekDoneCard(d) {
 function renderToday() {
   const d = ui.day;
   if (resting(d)) return restCard();
-  if (ui.view !== 'day') return restNote(d) + plannerCard(d); // the week and the month have the page to themselves
+  if (ui.view !== 'day') return restNote(d, todayQuote()) + plannerCard(d); // the week and the month have the page to themselves
   // Old reviews had a focus for tomorrow; now the next day's advice comes from Claude's notes.
   const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0].replace(/^[•\-*\s]+/, '');
   return `${restNote(d)}
@@ -865,7 +867,7 @@ function renderHabits() {
   const end = d > addDays(today, -7) ? today : addDays(d, 3);
   const week = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6)), month = addDays(today, -29);
   const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d)), graph = habitGraph();
-  return `${resting(d) ? '' : restNote(d)}<div class="grid">
+  return `${resting(d) ? '' : restNote(d, todayQuote(8))}<div class="grid">
     ${resting(d) ? restCard() : `<section class="card">
       ${cardHead(d === today ? 'Daily routine' : fmt(d), `
         <button class="link" data-act="habit-edit">${ui.habitEdit ? 'Done' : 'Edit'}</button>`)}
@@ -1342,7 +1344,7 @@ function dayCheckCard(d) {
   if (resting(d) && !done.length) return '';
   const whyOpen = x => x.why || ui.whyFor === x.id, rest = paused(d);
   return `<section class="card routine">
-    ${cardHead('Your day', `<span class="muted small">${rest ? `${done.length} done · nothing is a must` : `${done.length} of ${items.length} done`}</span>`)}
+    ${cardHead('Your day', `<span class="muted small">${rest ? `${done.length} done${holidayOff(d) ? ' · nothing is a must' : ''}` : `${done.length} of ${items.length} done`}</span>`)}
     ${left.map(x => `<div class="routine-item">
       <div class="list-row">
         <label class="check ev-check${just((x.habit ? 'h' : 'e' + d) + x.id)}" title="Done">
