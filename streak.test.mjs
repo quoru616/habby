@@ -51,3 +51,11 @@ const read = (o, today) => gym({ habits: [{ id: 'a', title: 'Read 20 pages' }, {
 assert.equal(read({ 14: 'a', 15: 'b', 16: 'a', 17: 'a' }, 17).run, 3);
 assert.deepEqual([read({ 14: 'a', 17: 'b' }, 18).run, read({ 14: 'a', 15: 'a' }, 16).waiting], [0, true]);
 console.log('streak ok');
+
+// Ill, better and ill again on one day: one row, from the first day of the illness
+const again = new Function('uid', `const OPEN = '9999-12-31';${cut('function sickAgain', '\n}')}\n} return sickAgain;`)(() => 'new');
+const sick = (id, from, to) => ({ id, from, to, sick: true });
+let p = again([sick('a', '2026-12-28', '2026-12-30'), sick('b', '2026-12-30', '2026-12-30'), { id: 'trip', from: '2026-12-30', to: '2026-12-30' }], '2026-12-30');
+assert.deepEqual(p.map(x => [x.id, x.from, x.to]), [['trip', '2026-12-30', '2026-12-30'], ['a', '2026-12-28', '9999-12-31']]);
+p = again([sick('a', '2026-12-20', '2026-12-22')], '2026-12-30'); // an older illness stays its own row
+assert.deepEqual(p.map(x => [x.id, x.from]), [['a', '2026-12-20'], ['new', '2026-12-30']]);

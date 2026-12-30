@@ -311,6 +311,11 @@ const paused = date => !!pauseOn(date);
 // Ill: a pause with `sick` and no end yet (`to` = OPEN). Until "I'm better" the plans from that day on are hidden as well.
 const OPEN = '9999-12-31';
 const illness = () => state.pauses?.find(p => p.sick && p.to === OPEN);
+// Ill again on the day it ended: the same illness goes on, so a day never gets a second row. (bot/habby.js does the same)
+function sickAgain(list, today) {
+  const old = list.filter(p => p.sick && p.to === today);
+  return [...list.filter(p => !old.includes(p)), { id: old[0]?.id ?? uid(), from: old.map(p => p.from).sort()[0] ?? today, to: OPEN, sick: true, at: new Date().toISOString() }];
+}
 const resting = date => !ui.peek && illness()?.from <= date;
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const daysLabel = h => !h.days?.length || h.days.length === 7 ? 'every day' : h.days.map(i => WD[i]).join(', ');
@@ -1710,7 +1715,7 @@ const actions = {
   'rename-habit'(el) { const { id } = el.dataset; editText(id, 'title', () => state.habits.find(x => x.id === id)); },
   'pause-add'() { ui.pauseAdd = !ui.pauseAdd; render(); },
   'sick-on'() {
-    if (!illness()) (state.pauses ??= []).push({ id: uid(), from: todayISO(), to: OPEN, sick: true, at: new Date().toISOString() });
+    if (!illness()) state.pauses = sickAgain(state.pauses ?? [], todayISO());
     ui.peek = false; ui.pauseAdd = false;
     save(); smooth();
   },
