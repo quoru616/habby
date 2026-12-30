@@ -150,15 +150,15 @@ const Sync = {
     if (error) return this.status(error.message, true);
     if (kind === 'up' && !data.session) return this.status('Check your email to confirm, then sign in here.');
     form.password.value = '';
-    document.getElementById('sync-dialog').close();
+    closeSheet(document.getElementById('sync-dialog'));
   },
 };
 
-document.getElementById('sync-btn').addEventListener('click', () => document.getElementById('sync-dialog').showModal());
+document.getElementById('sync-btn').addEventListener('click', () => openSheet(document.getElementById('sync-dialog')));
 document.getElementById('sync-dialog').addEventListener('click', e => {
   const act = e.target.closest('[data-sync]')?.dataset.sync;
   // No close on backdrop click: picking a browser autofill suggestion can land there and close the form.
-  if (act === 'close') e.currentTarget.close();
+  if (act === 'close') closeSheet(e.currentTarget);
   if (act === 'out') Sync.client.auth.signOut();
 });
 document.getElementById('sync-dialog').addEventListener('submit', e => {

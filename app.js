@@ -127,6 +127,86 @@ async function checkVersion() {
   } catch {}
 }
 function commit() { save(); render(); }
+
+// ---------- soft motion: rows slide, new content fades in, windows and menus come and go ----------
+const GLIDE = 'cubic-bezier(.32, .72, 0, 1)'; // the curve of the bottom bar, used for everything that moves
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const move = (el, frames, duration = 380, more) => { if (!calm()) return el.animate(frames, { duration, easing: GLIDE, ...more }); };
+// The same button after a redraw: same tag, same data-* attributes.
+const sameAs = el => '#page ' + el.tagName + Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+// What the page shows. The same view redrawn = rows slide to their new places; another day or month = the changed parts fade in.
+const viewKey = () => [[ui.tab, ui.view, ui.by, ui.page].join(), [ui.view === 'week' ? mondayOf(ui.day) : ui.view === 'month' ? ui.day.slice(0, 7) : ui.day, ui.habitDay, ui.reviewDay, ui.calMonth, ui.calDay, ui.year ?? todayISO().slice(0, 4)].join()];
+const ROWS = '.card, .task, .subtasks li, .habits > .row, .inbox-item, .note-item, .list-row, .pl-note, .pl-task, .board figure';
+const PARTS = '.card > *:not(.pl-head, .pl-bar, .cal-head, .yr-head, .journal-head, .card-head, .week, .bar), .pl-bar b, .cal-title, .yr-head b';
+// Every row of the page with a name that survives a redraw, and where it is now.
+function rowsOf(page) {
+  const out = new Map(), nth = {};
+  for (const el of page.querySelectorAll(ROWS)) {
+    const at = el.dataset.goal ? el : el.matches('.card') && !el.closest('.lists') ? null : el.dataset.id ? el : el.querySelector('[data-act]');
+    const id = at ? at.dataset.goal ?? at.dataset.id : (nth[el.className] = (nth[el.className] ?? 0) + 1); // a big card has no id: its class and number
+    if (id) out.set([el.tagName, el.classList[0], id, at?.dataset.sub, at?.dataset.date && el.matches('.list-row') ? at.dataset.date : ''].join(), { el, box: el.getBoundingClientRect() });
+  }
+  return out;
+}
+let shownView = [];
+// Called before a redraw; what it returns is called after it.
+function motion(page) {
+  const was = shownView, now = shownView = viewKey(), old = rowsOf(page);
+  if (calm() || !old.size || now[0].split(',')[0] !== was[0]?.split(',')[0] || document.body.matches('.leaving, .melt')) return () => {};
+  const same = now.join() === was.join(), pill = [...page.querySelectorAll('.seg [aria-pressed="true"]')].map(x => x.offsetLeft);
+  const parts = same ? null : new Set([...page.querySelectorAll(PARTS)].map(x => x.outerHTML));
+  return () => {
+    page.querySelectorAll('.seg [aria-pressed="true"]').forEach((on, i) => {
+      const dx = pill[i] - on.offsetLeft;
+      if (dx) move(on, { translate: [dx + 'px', '0'] }, 450, { pseudoElement: '::before' });
+    });
+    if (!same) { // forward comes from the right, back from the left; another view only fades
+      const dx = now[0] !== was[0] ? 0 : now[1] > was[1] ? 12 : -12;
+      for (const x of page.querySelectorAll(PARTS)) {
+        if (parts.has(x.outerHTML) || x.matches('.cal-grid') && now[1].split(',')[3] === was[1].split(',')[3]) continue; // another day picked in the same month: the month stays still
+        move(x, { opacity: [0, 1], translate: [dx + 'px', '0'] }, 240);
+      }
+      return;
+    }
+    const rows = rowsOf(page), shift = new Map(), seen = b => b.bottom > 0 && b.top < innerHeight;
+    for (const [key, { el, box }] of rows) {
+      const from = old.get(key)?.box, up = shift.get(el.parentElement.closest(ROWS)) ?? [0, 0]; // it already rides with the card around it
+      if (!from) { shift.set(el, up); if (seen(box)) move(el, { opacity: [0, 1], translate: ['0 8px', '0 0'] }); continue; }
+      const d = [from.left - box.left, from.top - box.top], [x, y] = [d[0] - up[0], d[1] - up[1]];
+      shift.set(el, d);
+      if (Math.hypot(x, y) > 1 && (seen(box) || seen(from))) move(el, { translate: [`${x}px ${y}px`, '0 0'] });
+    }
+    // what was deleted or moved away fades where it stood
+    for (const [key, { el, box }] of old) {
+      if (rows.has(key) || el.matches('.card:not(.goal, .lists *)') || !seen(box) || el.parentElement.closest('.fading')) continue;
+      Object.assign(el.style, { position: 'fixed', left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px', margin: 0 });
+      el.classList.add('fading'); el.inert = true;
+      document.body.append(el);
+      move(el, { opacity: [1, 0], scale: [1, .97] }, 180, { fill: 'forwards' }).onfinish = () => el.remove();
+    }
+  };
+}
+// Windows rise in and sink away (style: .sync-dialog.shown).
+function openSheet(dlg) {
+  clearTimeout(dlg.timer);
+  if (!dlg.open) dlg.showModal();
+  dlg.offsetHeight; // the browser must see it down first, or it will not slide
+  dlg.classList.add('shown');
+}
+function closeSheet(dlg, then) {
+  if (!dlg.classList.contains('shown')) return; // already on its way out
+  dlg.classList.remove('shown');
+  dlg.timer = setTimeout(() => { dlg.close(); then?.(); }, 360);
+}
+document.querySelectorAll('dialog').forEach(dlg => {
+  dlg.addEventListener('cancel', e => { if (e.target === dlg) { e.preventDefault(); closeSheet(dlg); } }); // Esc; a cancelled file picker inside sends "cancel" too
+  dlg.addEventListener('close', () => dlg.classList.remove('shown'));
+});
+// Another look or light/dark: the old colours melt into the new ones.
+function melt(change) {
+  if (calm() || !document.startViewTransition) return change();
+  document.startViewTransition(change).ready.catch(() => {}); // skipped by a second tap: the change itself still happens
+}
 // A big change of the page (ill, better again): the old view fades out and the new one fades in, instead of jumping.
 let settled = 0; // when the page is calm again
 function smooth() {
@@ -142,9 +222,9 @@ function smooth() {
     body.add('melt', 'leaving'); swapTimer = setTimeout(swap, 260);
   };
   // one thing at a time: the sheet (or the message) leaves, the page changes, a new message comes
-  const sheet = document.getElementById('sick-dialog').open, wait = sheet ? 360 : document.querySelector('.toast.leaving') ? 320 : 0;
+  const sheet = document.getElementById('sick-dialog'), wait = sheet.open ? 360 : document.querySelector('.toast.leaving') ? 320 : 0;
   settled = performance.now() + wait + 260 + 350;
-  if (sheet) actions['sick-close'](fade); else setTimeout(fade, wait);
+  if (sheet.open) closeSheet(sheet, fade); else setTimeout(fade, wait);
 }
 // Data that arrived from the cloud (sync.js): show it without sending it back up.
 function applyRemote(data) {
@@ -156,7 +236,7 @@ function applyRemote(data) {
 function renderKeep() {
   if (editing || scrub) { missedRender = true; return; }
   const a = document.activeElement, keep = a?.matches?.('input, textarea') && a.closest('#page') && !a.closest('form') ? a : null;
-  const sel = keep && '#page ' + keep.tagName + Object.entries(keep.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+  const sel = keep && sameAs(keep);
   const caret = keep && [keep.selectionStart, keep.selectionEnd], typed = keep?.value;
   render();
   const back = sel && document.querySelector(sel);
@@ -1208,7 +1288,7 @@ function renderInbox() {
       <input type="text" name="title" placeholder="Anything on your mind…" required autocomplete="off">
       <button class="btn">Add</button>
     </form>
-    ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item${just('in' + n.id)}">
+    ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item">
         <span class="inbox-text"><span data-text="${n.id}">${esc(n.text)}</span>${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
         <span class="inbox-acts">
           <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
@@ -1377,7 +1457,7 @@ function markTab() {
   document.querySelectorAll('.tab').forEach((t, i) => {
     const on = t.dataset.tab === (ui.tab in MORE ? 'more' : ui.tab);
     t.classList.toggle('active', on);
-    if (on) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
+    if (on && !glide) t.parentNode.style.setProperty('--tab', i); // the pill on the phone's bar slides here
   });
 }
 
@@ -1390,6 +1470,7 @@ function render() {
   // A half-written form (a task, an event…) is put back as it was, whatever caused the redraw.
   const page = document.getElementById('page'), active = document.activeElement, forms = () => [...page.querySelectorAll('form[data-form]')];
   const drafts = forms().filter(f => f.dataset.form === 'pause' || f.querySelector('input[type="text"]')?.value.trim()), key = f => JSON.stringify({ ...f.dataset });
+  const settle = motion(page);
   page.innerHTML = PAGES[ui.tab]();
   for (const f of drafts) {
     forms().find(x => key(x) === key(f))?.replaceWith(f);
@@ -1401,6 +1482,7 @@ function render() {
   document.querySelectorAll('.graph-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   const yr = document.querySelector('.yr .now');
   if (yr) yr.closest('.yr-scroll').scrollLeft = yr.offsetLeft - 200;
+  settle();
   runAnims();
   ui.just = null;
 }
@@ -1447,7 +1529,7 @@ function route() {
   document.body.style.setProperty('--from', at(ui.tab) > at(shown) ? '14px' : '-14px'); // the new page comes from the side of its tab
   document.body.classList.remove('melt');
   document.body.classList.add('leaving');
-  swapTimer = setTimeout(swap, 130);
+  swapTimer = setTimeout(swap, 80);
 }
 
 // ---------- actions (buttons and checkboxes) ----------
@@ -1484,21 +1566,14 @@ function editText(id, key, find) {
 const actions = {
   theme() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
     localStorage.setItem('theme', next);
-    Design.apply();
+    melt(() => { document.documentElement.dataset.theme = next; Design.apply(); });
   },
   looks(el) {
-    closeHabitMenu();
-    const r = el.getBoundingClientRect(), m = document.createElement('div');
-    m.className = 'habit-menu';
-    m.innerHTML = Design.LIST.map(l => `<button class="look" data-act="look" data-id="${l.id}" aria-pressed="${l.id === Design.id}"><i style="--a:${l.a};--b:${l.b}"></i>${l.name}</button>`).join('') +
-      `<button class="look-dark" data-act="theme">${document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>`;
-    document.body.append(m);
-    m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
-    m.style.top = r.bottom + 6 + 'px';
+    openMenu(el, Design.LIST.map(l => `<button class="look" data-act="look" data-id="${l.id}" aria-pressed="${l.id === Design.id}"><i style="--a:${l.a};--b:${l.b}"></i>${l.name}</button>`).join('') +
+      `<button class="look-dark" data-act="theme">${document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>`);
   },
-  look(el) { Design.set(el.dataset.id); render(); },
+  look(el) { melt(() => { Design.set(el.dataset.id); render(); }); },
   export() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1510,27 +1585,27 @@ const actions = {
   import() { document.getElementById('import-file').click(); },
   search() {
     const dlg = document.getElementById('search-dialog');
-    dlg.showModal();
+    openSheet(dlg);
     dlg.querySelector('input').select();
     showFound();
   },
-  'search-close'() { document.getElementById('search-dialog').close(); },
+  'search-close'() { closeSheet(document.getElementById('search-dialog')); },
   found(el) {
     const { to, date } = el.dataset;
     if (to === 'today') { ui.day = date; ui.view = 'day'; }
     if (to === 'journal') ui.page = el.dataset.id;
     if (to === 'review') ui.reviewDay = date;
     if (to === 'calendar') { ui.calDay = date; ui.calMonth = date.slice(0, 7); ui.editEv = null; }
-    document.getElementById('search-dialog').close();
+    closeSheet(document.getElementById('search-dialog'));
     if (location.hash === '#' + to) route(); else location.hash = to;
   },
   name() {
     ui.pfPhoto = state.profile?.photo || '';
     document.getElementById('pf-name').value = state.profile?.name || 'L';
     paintProfilePreview();
-    document.getElementById('profile-dialog').showModal();
+    openSheet(document.getElementById('profile-dialog'));
   },
-  'pf-close'() { document.getElementById('profile-dialog').close(); },
+  'pf-close'() { closeSheet(document.getElementById('profile-dialog')); },
   'pf-pick'() { document.getElementById('pf-file').click(); },
   'pf-remove'() { ui.pfPhoto = ''; paintProfilePreview(); },
 
@@ -1543,7 +1618,12 @@ const actions = {
   'pl-open'(el) { ui.day = el.dataset.date; ui.view = 'day'; render(); window.scrollTo(0, 0); },
   'pl-add'(el) { ui.addTo = el.dataset.date; render(); document.querySelector('.pl-col [data-form="add-task"] input')?.focus(); },
   go(el) { location.hash = el.dataset.to; },
-  more(el) { openMenu(el, Object.entries(MORE).map(([k, n]) => `<button data-act="go" data-to="${k}">${MORE_ICON[k]}${n}</button>`).join('')); },
+  more(el) {
+    openMenu(el, Object.entries(MORE).map(([k, n]) => `<button data-act="go" data-to="${k}">${MORE_ICON[k]}${n}</button>`).join(''));
+    const m = document.querySelector('.habit-menu:not(.leaving)'), on = m.querySelector(`[data-to="${ui.tab}"]`);
+    m.classList.add('more-menu');
+    if (on) { m.classList.add('lit'); m.style.setProperty('--y', on.offsetTop + 'px'); } // the pill waits on the open page
+  },
   rday(el) { ui.reviewDay = +el.dataset.step ? addDays(ui.reviewDay, +el.dataset.step) : todayISO(); render(); },
   // The focus card opens yesterday's review, where the focus was written.
   'review-yesterday'() { ui.reviewDay = addDays(ui.day, -1); location.hash = 'review'; return 'keep-default'; },
@@ -1656,16 +1736,9 @@ const actions = {
         : `<ul class="sick-list"><li>Your plans are hidden until you are better.</li><li>No streak is lost.</li><li>One-off things like a dentist stay visible.</li></ul>`}
       <button class="btn" data-act="${ill ? 'sick-off' : 'sick-on'}">${ill ? "I'm better, show my plans" : "I'm sick, hide my plans"}</button>
       <button class="btn ghost" data-act="sick-close">${ill ? 'Not yet' : 'Not now'}</button></div>`;
-    dlg.showModal();
-    dlg.offsetHeight; // the browser must see it down first, or it will not slide
-    dlg.classList.add('shown');
+    openSheet(dlg);
   },
-  'sick-close'(then) {
-    const dlg = document.getElementById('sick-dialog');
-    if (!dlg.classList.contains('shown')) return; // already on its way out
-    dlg.classList.remove('shown');
-    setTimeout(() => { dlg.close(); if (typeof then === 'function') then(); }, 360);
-  },
+  'sick-close'() { closeSheet(document.getElementById('sick-dialog')); },
   // the switch slides first, the page is redrawn after it
   chill(el) {
     const d = el.dataset.date, p = state.pauses.find(p => p.id === 'hol-' + d);
@@ -1881,7 +1954,10 @@ document.addEventListener('click', e => {
   const fn = actions[el.dataset.act];
   if (!fn) return;
   const before = el.dataset.act.startsWith('delete-') || ['inbox-note', 'sick-on'].includes(el.dataset.act) ? JSON.stringify(state) : null;
+  const pressed = getComputedStyle(el).scale;
   const result = fn(el);
+  // the redraw replaced the button under the finger: its twin finishes the way back up
+  if (!el.isConnected && +pressed < 1) { const twin = document.querySelector(sameAs(el)); if (twin) move(twin, { scale: [pressed, 1] }, 300); }
   if (before && before !== JSON.stringify(state)) {
     lastDelete = { before, after: JSON.stringify(state) };
     const ev = el.dataset.act === 'delete-event' && state.events.find(x => x.id === el.dataset.id); // still there = only this day went
@@ -1891,7 +1967,6 @@ document.addEventListener('click', e => {
 });
 
 document.getElementById('sick-dialog').addEventListener('click', e => { if (e.target.id === 'sick-dialog') actions['sick-close'](); });
-document.getElementById('sick-dialog').addEventListener('cancel', e => { e.preventDefault(); actions['sick-close'](); }); // Esc
 
 // ---------- Planner: drag a task or a thought to another day ----------
 // A mouse drags at once; a finger holds ~0.45 s first, so the page still scrolls. A hold without moving opens the task's menu.
@@ -1931,8 +2006,12 @@ function endDrag() {
   if (!d) return;
   clearTimeout(d.timer);
   document.removeEventListener('touchmove', noScroll);
-  d.ghost?.remove();
   d.src.classList.remove('pl-lifted');
+  if (d.ghost) { // it glides from under the finger: home, or to its new day (the redraw starts from where it is seen)
+    const g = d.ghost.getBoundingClientRect(), r = d.src.getBoundingClientRect();
+    d.ghost.remove();
+    if (d.moved) move(d.src, { translate: [`${g.left - r.left}px ${g.top - r.top}px`, '0 0'] });
+  }
   d.zone?.classList.remove('pl-over');
   return d;
 }
@@ -2009,7 +2088,12 @@ async function saveReminder(date, t) {
     if (at) toast(when > new Date() ? `Telegram will remind you ${dayName(date)} at ${at}` : 'That time has already passed, so there will be no reminder', 3500);
   } catch { failed(); }
 }
-function closeHabitMenu() { document.querySelector('.habit-menu')?.remove(); }
+function closeHabitMenu() {
+  const m = document.querySelector('.habit-menu:not(.leaving)');
+  if (!m) return;
+  m.classList.add('leaving'); m.inert = true;
+  setTimeout(() => m.remove(), 150);
+}
 function openHabitMenu(el) {
   closeHabitMenu();
   const id = el.dataset.id, i = state.habits.findIndex(h => h.id === id), r = el.getBoundingClientRect();
@@ -2034,6 +2118,7 @@ function placeMenu(m, r, dx = 0) {
   const h = m.offsetHeight, top = r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - h - 6;
   m.style.left = Math.min(Math.max(8, r.left + dx), innerWidth - m.offsetWidth - 8) + 'px';
   m.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+  m.style.transformOrigin = `${(r.left + r.right) / 2 - m.offsetLeft}px ${r.top + r.height / 2 - m.offsetTop}px`; // it grows out of the thing you pressed
 }
 function openTaskMenu(el) {
   closeHabitMenu();
@@ -2062,13 +2147,17 @@ function endPress() {
   clearTimeout(press.timer);
   document.removeEventListener('touchmove', noScroll);
   press.el.classList.remove('lifted');
-  if (press.row) { press.row.classList.remove('dragging'); press.row.style.transform = ''; }
+  if (press.row) {
+    press.row.classList.remove('dragging');
+    move(press.row, { transform: [press.row.style.transform || 'none', 'none'] }); // settles into its place
+    press.row.style.transform = '';
+  }
   press = null;
 }
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.habit-menu')) {
     // an hour picked without minutes counts too: save it when the menu is left
-    const time = document.querySelector('.habit-menu .tp.open input');
+    const time = document.querySelector('.habit-menu:not(.leaving) .tp.open input');
     if (time?.value) time.dispatchEvent(new Event('change', { bubbles: true }));
     closeHabitMenu();
   }
@@ -2097,9 +2186,11 @@ document.addEventListener('pointermove', e => {
   const top = () => row.getBoundingClientRect().top - dy();
   const prev = row.previousElementSibling, next = row.nextElementSibling;
   const mid = n => { const b = n.getBoundingClientRect(); return b.top + b.height / 2; };
-  const before = top();
-  if (prev && e.clientY < mid(prev)) list.insertBefore(row, prev);
-  else if (next && e.clientY > mid(next)) list.insertBefore(next, row);
+  const before = top(), swap = prev && e.clientY < mid(prev) ? prev : next && e.clientY > mid(next) ? next : null, seat = swap?.getBoundingClientRect().top;
+  if (swap) {
+    list.insertBefore(...(swap === prev ? [row, prev] : [next, row]));
+    move(swap, { translate: [`0 ${seat - swap.getBoundingClientRect().top}px`, '0 0'] }, 260);
+  }
   press.startY += top() - before;
   row.style.transform = `translateY(${dy()}px)`;
 });
@@ -2122,7 +2213,59 @@ document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
   if (e.target.closest('.habit-menu [data-act]:not(.keep)') && !e.target.closest('.dp, .tp')) setTimeout(closeHabitMenu);
 }, true);
-document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll, .tabs, .more-menu')) e.preventDefault(); });
+
+// ---------- the phone's bar and More: hold and slide, the pill follows the finger, letting go opens what is under it ----------
+// Resting on More opens its menu, and the same finger can go on up into it. Letting go far from both opens nothing.
+let glide = null;
+const phone = matchMedia('(max-width: 760px)'), bar = document.querySelector('.tabs'), moreMenu = () => document.querySelector('.more-menu:not(.leaving)');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function glideTo(x, y) {
+  const m = moreMenu(), tabs = [...bar.children], b = bar.getBoundingClientRect(), last = tabs.length - 1;
+  const inMenu = m && y < m.offsetTop + m.offsetHeight + 3 && y > m.offsetTop - 24 && x > m.offsetLeft - 24;
+  const up = glide.held && glide.y - y > Math.abs(x - glide.x) / 4; // on the way up into the menu, even across Review
+  const at = inMenu || up ? last : clamp((x - b.left) / b.width * tabs.length - .5, 0, last), tab = tabs[Math.round(at)];
+  glide.nx = x; glide.ny = y;
+  if (glide.bar) {
+    bar.style.setProperty('--tab', at);
+    tabs.forEach(t => t.classList.toggle('near', t === tab));
+    if (tab !== glide.tab) { // moved on to another tab
+      clearTimeout(glide.timer);
+      if (tab.dataset.act !== 'more') { closeHabitMenu(); glide.held = glide.wasOpen = false; }
+      else if (!glide.wasOpen) glide.timer = setTimeout(() => { if (!moreMenu()) actions.more(tab); Object.assign(glide, { held: true, x: glide.nx, y: glide.ny }); }, 250);
+      glide.tab = tab;
+    }
+  }
+  glide.to = inMenu ? [...m.children].findLast(i => y >= i.offsetTop + m.offsetTop) ?? m.firstElementChild : glide.bar && y > b.top - 60 ? tab : null;
+  if (!m) return;
+  if (inMenu) m.style.setProperty('--y', clamp(y - m.offsetTop - glide.to.offsetHeight / 2, m.firstElementChild.offsetTop, m.lastElementChild.offsetTop) + 'px');
+  m.classList.toggle('lit', !!inMenu);
+}
+function endGlide(open) {
+  const { to, held, wasOpen, timer } = glide;
+  clearTimeout(timer);
+  glide = null;
+  bar.classList.remove('held');
+  bar.querySelectorAll('.near').forEach(t => t.classList.remove('near'));
+  const more = to?.dataset.act === 'more';
+  if (!open || !to || more || to.matches('.active')) markTab(); // the pill goes home; otherwise the new page moves it
+  if (open && to && !(more && (held || wasOpen))) to.click();
+}
+document.addEventListener('pointerdown', e => {
+  const inBar = bar.contains(e.target);
+  if (!phone.matches || !e.isPrimary || e.button || !(inBar || e.target.closest('.more-menu:not(.leaving)'))) return;
+  glide = { bar: inBar, wasOpen: !!moreMenu() };
+  if (inBar) bar.classList.add('held');
+  glideTo(e.clientX, e.clientY);
+}, true); // before the listener that closes an open menu
+document.addEventListener('pointermove', e => { if (glide && e.isPrimary) glideTo(e.clientX, e.clientY); });
+document.addEventListener('pointerup', e => {
+  if (!glide || !e.isPrimary) return;
+  endGlide(true);
+  if (e.pointerType === 'mouse') { suppressClick = true; setTimeout(() => { suppressClick = false; }, 80); } // already opened here
+});
+document.addEventListener('pointercancel', () => { if (glide) endGlide(false); });
+document.addEventListener('touchend', e => { if (phone.matches && e.cancelable && e.target.closest('.tabs, .more-menu')) e.preventDefault(); }, { passive: false }); // no second, native click
 
 // ---------- Year: like the stars, press and slide at once; the day under the finger opens when you let go ----------
 // The year scrolls when the finger comes near its edge, or by the row of months. Letting go far above or below cancels.
@@ -2311,7 +2454,7 @@ const forms = {
     const name = f.name.value.trim();
     if (!name) return;
     state.profile = { ...state.profile, name, photo: ui.pfPhoto || undefined };
-    f.closest('dialog').close();
+    closeSheet(f.closest('dialog'));
   },
   'add-habit'(f) {
     const v = f.title.value.trim();
@@ -2324,7 +2467,7 @@ const forms = {
   },
   'add-inbox'(f) {
     const v = f.title.value.trim();
-    if (v) { const n = { id: uid(), text: v, created: todayISO() }; (state.inbox ??= []).unshift(n); ui.just = 'in' + n.id; }
+    if (v) { const n = { id: uid(), text: v, created: todayISO() }; (state.inbox ??= []).unshift(n); }
   },
   'add-note'(f) {
     const v = f.title.value.trim();
@@ -2407,7 +2550,7 @@ function cropImage(file, w, h, q, round = false) {
     const url = URL.createObjectURL(file);
     pic.src = url;
     box.style.width = box.style.height = '';
-    dlg.showModal();
+    openSheet(dlg);
     // fit the whole photo into the dialog
     const s = Math.min(box.parentElement.clientWidth / img.width, Math.min(innerHeight * 0.6, 560) / img.height);
     const W = img.width * s, H = img.height * s, r = w / h;
@@ -2444,7 +2587,7 @@ function cropImage(file, w, h, q, round = false) {
     const done = ok => {
       if (finished) return;
       finished = true;
-      dlg.close(); URL.revokeObjectURL(url);
+      closeSheet(dlg); URL.revokeObjectURL(url);
       if (!ok) return resolve(null);
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
