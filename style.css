@@ -329,9 +329,9 @@ details summary { cursor: pointer; color: var(--muted); margin: 24px 0 12px; }
 
 /* ---------- entrance when switching tabs ---------- */
 /* the old page fades, the new one glides in from the side of its tab */
-.leaving :is(#page, .ttl) { opacity: 0; transition: opacity .08s ease-out; }
+.leaving :is(#page, .ttl, #top-quote) { opacity: 0; transition: opacity .08s ease-out; }
 #page.enter { animation: page-in .3s cubic-bezier(.22, 1, .36, 1) both; }
-.melt.leaving :is(#page, .ttl) { transition: opacity .26s ease-in-out; } /* ill and better again: slower than a tab */
+.melt.leaving :is(#page, .ttl, #top-quote) { transition: opacity .26s ease-in-out; } /* ill and better again: slower than a tab */
 .melt #page.enter { animation: page-in .6s ease-out both; }
 @keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 0)); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -903,7 +903,9 @@ body:not([data-tab="today"]) .top { margin-bottom: 18px; }
 .week-note { font-size: 19px; line-height: 1.5; }
 
 /* ---------- calmer Today (2026-12-12): one greeting line, a quieter quote ---------- */
-#top-hello:empty { display: none; }
+#top-hello:empty, #top-quote:empty { display: none; }
+#top-quote { margin-top: 2px; font-size: 19px; line-height: 1.25; color: var(--muted); text-wrap: balance; }
+@media (max-width: 760px) { #top-quote { margin-right: -160px; } [data-look="sky"] #top-quote { margin-right: 0; } } /* it runs on under the header buttons, but not over the sun */
 .greeting { font-size: 38px; }
 .hero { padding: 16px 24px 18px; }
 .hero .eyebrow { display: none; }

@@ -32,6 +32,7 @@ html:not([data-design="paper"]) body:not([data-tab="today"]) .top { align-items:
   html:not([data-design="paper"]) .doodle { height: 138px; right: 2px; top: 50%; bottom: auto; transform: translateY(-50%); }
   html:not([data-design="paper"]) .greeting { font-size: 28px; }
   html:not([data-design="paper"]) .top { margin-bottom: 20px; padding-bottom: 14px; }
+  html:not([data-design="paper"]) #top-quote { margin-right: -90px; } /* room for the character */
   html:not([data-design="paper"]) body .pg-art { display: block; height: 66px; right: 2px; top: auto; bottom: -21px; }
 }
 
@@ -102,7 +103,7 @@ html:not([data-design="paper"]) .pill.done > span:last-child::before { content: 
 [data-design="blue"][data-theme="dark"] { --bg: #1b1f4f; --card: #171a42; --text: #f1f2ff; --muted: #a3a8dc; --line: #2d3270; --soft: #232861; --accent: #aebaff; --accent-soft: #2c3380; }
 [data-design="blue"] body { background: #2337c6; }
 [data-design="blue"][data-theme="dark"] body { background: #0d1035; }
-[data-design="blue"] #top-sub { color: #dfe4ff; }
+[data-design="blue"] :is(#top-sub, #top-quote) { color: #dfe4ff; }
 [data-design="blue"] :is(.greeting, .page-section, .goal-section-head, .goal-section-head *, .hero) { color: #fff; }
 [data-design="blue"] .goal-section-head { border-color: rgb(255 255 255 / .3); }
 [data-design="blue"] .mk { display: inline-block; color: #14184a; border-radius: .32em; background: var(--mark); line-height: .98; padding: .04em .2em .12em; rotate: -1.5deg; }
@@ -190,7 +191,7 @@ html:is([data-look="ink"], [data-look="sky"][data-theme="dark"]) :is(.pill, .hab
 [data-time="night"] .cloud { opacity: .1; } [data-time="evening"] .cloud { opacity: .35; }
 [data-look="sky"] .side { background: transparent; border: 0; }
 [data-look="sky"] .tab { color: var(--on); } [data-look="sky"] .tab.active { background: var(--card); color: var(--text); } [data-look="sky"] .tab:not(.active):hover { background: rgb(255 255 255 / .2); }
-[data-look="sky"] :is(.greeting, #top-sub, .top .tool-btn) { color: var(--on); }
+[data-look="sky"] :is(.greeting, #top-sub, #top-quote, .top .tool-btn) { color: var(--on); }
 [data-look="sky"] .squiggle path { stroke: var(--on); } [data-look="sky"] .squiggle .pen-end { fill: var(--sun); }
 [data-look="sky"] .hero { background: none; color: var(--on); padding: 0; min-height: 150px; }
 [data-look="sky"] .hero-focus { opacity: 1; }

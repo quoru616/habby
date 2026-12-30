@@ -55,6 +55,30 @@ const QUOTES = [
   'Move fast. Learn faster.',
   "Build the life you don't need a vacation from.",
   'Focus on the step in front of you, not the whole staircase.',
+  'Start before you are ready.',
+  'You have survived every hard day so far.',
+  'Go one more.',
+  'Begin again, as many times as it takes.',
+  'What you do daily, you become.',
+  'Ten minutes still count.',
+  'Tired is fine. Stopping is optional.',
+  'It gets easier. But you have to do it every day.',
+  'Nobody is coming. Go get it yourself.',
+  "Be proud of how far you've come.",
+  'Courage first. Confidence comes later.',
+  'You can do hard things.',
+  'Make it exist first. Make it good later.',
+  'The work you avoid is the work you need.',
+  'A year from now you will be glad you started today.',
+  'Fall seven times, stand up eight.',
+  'Doubt kills more dreams than failure ever will.',
+  'Trust the days when nothing seems to change.',
+  'Aim high. Miss. Aim again.',
+  'If it scares you a little, go.',
+  'Your pace is still a pace.',
+  'Keep the promise you made to yourself.',
+  'Everything you know was once new to you.',
+  'Finish what you started, then rest.',
 ];
 const HABIT_COLORS = ['#c9524b', '#5b74d6', '#a259b5', '#3c9a85', '#c77a42', '#c4577f', '#6f8a3a'];
 
@@ -568,9 +592,10 @@ function dateNav(value, act) {
   </div>`;
 }
 
-function todayQuote(offset = 0) {
+// Every page has its own quote for the day: they stand 6 apart in the list, so no two pages show the same one.
+function todayQuote(tab = 'today') {
   const today = todayISO();
-  return QUOTES[(daysBetween(today.slice(0, 4) + '-01-01', today) + offset) % QUOTES.length];
+  return QUOTES[(daysBetween(today.slice(0, 4) + '-01-01', today) + Object.keys(PAGES).indexOf(tab) * 6) % QUOTES.length];
 }
 
 // Adds a class to the checkbox you just clicked, so only it plays the "pop" animation.
@@ -621,6 +646,8 @@ function renderTop() {
   const g = document.getElementById('greeting'), art = document.getElementById('top-sketch');
   if (ui.tab !== 'today') g.textContent = TITLES[ui.tab][Design.fancy ? 1 : 0];
   if (art.dataset.tab !== ui.tab) { art.dataset.tab = ui.tab; art.innerHTML = ui.tab === 'today' ? '' : sketch(ui.tab); }
+  // a small quote under the name; Today and Habits have theirs on the page, and an ill day needs no push
+  document.getElementById('top-quote').textContent = ['today', 'habits'].includes(ui.tab) || resting(today) ? '' : todayQuote(ui.tab);
   document.querySelector('[data-act="sick-menu"]').classList.toggle('on', !!illness());
   document.querySelector('.pg-art')?.remove();
   if (Design.fancy) {
@@ -867,7 +894,7 @@ function renderHabits() {
   const end = d > addDays(today, -7) ? today : addDays(d, 3);
   const week = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6)), month = addDays(today, -29);
   const list = habitsOn(d), off = state.habits.filter(h => !habitOn(h, d)), graph = habitGraph();
-  return `${resting(d) ? '' : restNote(d, todayQuote(8))}<div class="grid">
+  return `${resting(d) ? '' : restNote(d, todayQuote('habits'))}<div class="grid">
     ${resting(d) ? restCard() : `<section class="card">
       ${cardHead(d === today ? 'Daily routine' : fmt(d), `
         <button class="link" data-act="habit-edit">${ui.habitEdit ? 'Done' : 'Edit'}</button>`)}
