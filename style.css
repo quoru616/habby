@@ -883,8 +883,19 @@ body:not([data-tab="today"]) .top { margin-bottom: 18px; }
 
 /* ---------- Inbox: things dropped without a day, sorted later ---------- */
 .inbox { margin-bottom: 44px; }
-.inbox-list { list-style: none; margin: 0; padding: 0; }
-.inbox-item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+/* each thing is a card of its own, lighter than what is behind it */
+.inbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.inbox-item { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--row, var(--card)); box-shadow: 0 1px 3px rgb(0 0 0 / .06); transition: box-shadow .18s, scale .18s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+html:is([data-design="blue"], [data-look="sky"]) { --row: var(--soft); } /* there they lie on a white card already */
+html[data-theme="dark"] { --row: color-mix(in srgb, var(--soft), var(--text) 6%); } /* on dark a card needs a stronger step */
+.inbox-item.lifted { box-shadow: 0 10px 28px rgb(0 0 0 / .22); scale: 1.02; z-index: 3; }
+.inbox-title { display: block; font-size: 17px; font-weight: 500; line-height: 1.35; }
+.inbox-item .chip { border-style: solid; border-color: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--text); }
+/* Notes to self on Today: handwritten, side by side when there is room */
+.t-notes { margin-bottom: 20px; }
+.t-notes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 28px; }
+.t-notes li { font-size: 21px; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
+@media (max-width: 760px) { .t-notes { margin-bottom: 0; } }
 .inbox-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .inbox-acts { display: flex; align-items: center; gap: 4px; flex: none; }
 .inbox-acts .chip { margin: 0; }

@@ -867,6 +867,7 @@ function renderToday() {
       <span class="hand">${todayQuote()}</span>
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
+    ${notesCard()}
     <div class="today-grid">
       <div class="stack">
         ${plannerCard(d)}
@@ -877,6 +878,14 @@ function renderToday() {
         ${goalsMiniCard()}
       </div>
     </div>`;
+}
+
+// Notes to self stay in sight on Today (the owner writes them down so as not to keep them in their head).
+function notesCard() {
+  const notes = state.notes ?? [];
+  if (!notes.length) return '';
+  return `<section class="card t-notes">${cardHead('Notes to self', `<a class="link" href="#notes">${notes.length > 6 ? `All ${notes.length}` : 'Edit'}</a>`)}
+    <ul>${notes.slice(0, 6).map(n => `<li class="hand">${esc(n.text)}</li>`).join('')}</ul></section>`;
 }
 
 // ---------- Habits ----------
@@ -1304,14 +1313,14 @@ function renderInbox() {
   return `<section class="notes inbox">
     <div class="goal-section-head">
       <button class="icon-btn inbox-search" data-act="search" title="Search everything" aria-label="Search everything">${ICON.search}</button>
-      <span class="section-sub muted">Drop anything here, from the app or the bot. Sort it when you have a minute.</span>
+      <span class="section-sub muted">Drop anything here, from the app or the bot. Hold and drag to put what comes first on top.</span>
     </div>
     <form class="form-row notes-add" data-form="add-inbox">
       <input type="text" name="title" placeholder="Anything on your mind…" required autocomplete="off">
       <button class="btn">Add</button>
     </form>
-    ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item">
-        <span class="inbox-text"><span data-text="${n.id}">${esc(n.text)}</span>${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
+    ${items.length ? `<ol class="inbox-list">${items.map(n => `<li class="inbox-item" data-id="${n.id}">
+        <span class="inbox-text"><span class="inbox-title" data-text="${n.id}">${esc(n.text)}</span>${n.from ? ` <span class="muted small">not done ${fmt(n.from, { weekday: 'short', day: 'numeric', month: 'short' })}</span>` : ''}${n.subtasks?.length ? ` <span class="tag">${n.subtasks.length} subtask${n.subtasks.length > 1 ? 's' : ''}</span>` : ''}</span>
         <span class="inbox-acts">
           <button class="chip" data-act="inbox-to" data-to="${todayISO()}" data-id="${n.id}">Today</button>
           <button class="chip" data-act="inbox-to" data-to="${tomorrow}" data-id="${n.id}">Tomorrow</button>
@@ -1326,7 +1335,7 @@ function renderInbox() {
 
 function renderNotes() {
   const notes = state.notes ?? [];
-  return `<section class="notes">
+  return `<section class="notes" id="sec-notes">
     <div class="goal-section-head">
       <h2 class="section-title">Notes to self</h2><span class="muted small">${notes.length}</span>
       <span class="section-sub muted">What you have learned about yourself. Write it down, come back when you forget.</span>
@@ -1670,8 +1679,14 @@ const actions = {
   'inbox-to'(el) { inboxTo(el.dataset.id, el.dataset.to); },
   'inbox-menu'(el) {
     const id = el.dataset.id;
-    openMenu(el, `<button data-act="rename-inbox" data-id="${id}">${ICON.edit}Edit</button>
+    openMenu(el, `${id === state.inbox[0].id ? '' : `<button data-act="inbox-first" data-id="${id}">${ICON.up}Do first</button>`}
+      <button data-act="rename-inbox" data-id="${id}">${ICON.edit}Edit</button>
       <button class="danger" data-act="delete-inbox" data-id="${id}">${ICON.del}Delete</button>`);
+  },
+  'inbox-first'(el) {
+    const n = state.inbox.find(n => n.id === el.dataset.id);
+    state.inbox = [n, ...state.inbox.filter(x => x !== n)];
+    commit();
   },
   'inbox-note'(el) {
     const n = state.inbox.find(n => n.id === el.dataset.id);
@@ -2062,8 +2077,8 @@ function dropOn(kind, id, from, to) {
   commit();
 }
 
-// ---------- press and hold a habit: menu (rename, move, delete), or drag it up/down ----------
-// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list).
+// ---------- press and hold a habit: menu (rename, move, delete), or drag it up/down (Inbox cards too) ----------
+// Hold ~0.45 s: the habit lifts. Let go without moving = menu. Move while lifted = reorder (Habits tab list, Inbox).
 let press = null;
 const noScroll = e => e.preventDefault();
 // A picker opened inside a menu makes it taller: keep it on screen.
@@ -2184,8 +2199,8 @@ document.addEventListener('pointerdown', e => {
     closeHabitMenu();
   }
   if (startDrag(e)) return;
-  const el = e.target.closest('[data-act="toggle-habit"], .task-head[data-task]');
-  if (!el || e.button || e.target.closest('button:not([data-act="toggle-habit"])')) return;
+  const el = e.target.closest('[data-act="toggle-habit"], .task-head[data-task], .inbox-item');
+  if (!el || e.button || e.target.closest('button:not([data-act="toggle-habit"]), textarea, .dp')) return;
   press = { el, x: e.clientX, y: e.clientY, startY: e.clientY, lifted: false, row: null };
   press.timer = setTimeout(() => {
     press.lifted = true;
@@ -2197,11 +2212,11 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('pointermove', e => {
   if (!press) return;
   if (!press.lifted) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) endPress(); return; } // a scroll, not a hold
-  const list = press.el.closest('.habits');
+  const list = press.el.closest('.habits, .inbox-list');
   if (!list) return; // Today's pills: menu only
   if (!press.row) {
     if (Math.abs(e.clientY - press.y) < 6) return;
-    press.row = press.el.parentElement;
+    press.row = press.el.closest('.row, .inbox-item');
     press.row.classList.add('dragging');
   }
   const row = press.row, dy = () => e.clientY - press.startY;
@@ -2222,11 +2237,17 @@ document.addEventListener('pointerup', () => {
   endPress();
   if (!lifted) return;
   suppressClick = true; // the click that follows must not tick the habit
-  if (row) {
+  setTimeout(() => { suppressClick = false; }, 80); // after a drag there may be no click at all
+  if (row && el === row) {
+    const order = [...row.parentElement.children].map(li => li.dataset.id);
+    state.inbox.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    commit();
+  } else if (row) {
     const order = [...row.parentElement.querySelectorAll('[data-act="toggle-habit"]')].map(b => b.dataset.id);
     state.habits.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     commit();
   } else if (el.dataset.task) openTaskMenu(el);
+  else if (el.matches('.inbox-item')) actions['inbox-menu'](el.querySelector('[data-act="inbox-menu"]'));
   else openHabitMenu(el);
 });
 document.addEventListener('pointercancel', endPress);
@@ -2235,7 +2256,7 @@ document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
   if (e.target.closest('.habit-menu [data-act]:not(.keep)') && !e.target.closest('.dp, .tp')) setTimeout(closeHabitMenu);
 }, true);
-document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], [data-drag], .yr-scroll, .tabs, .more-menu')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="toggle-habit"], .inbox-item, [data-drag], .yr-scroll, .tabs, .more-menu')) e.preventDefault(); });
 
 // ---------- the phone's bar and More: hold and slide, the pill follows the finger, letting go opens what is under it ----------
 // Resting on More opens its menu, and the same finger can go on up into it. Letting go far from both opens nothing.
