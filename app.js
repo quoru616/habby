@@ -867,7 +867,6 @@ function renderToday() {
       <span class="hand">${todayQuote()}</span>
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
-    ${notesCard()}
     <div class="today-grid">
       <div class="stack">
         ${plannerCard(d)}
@@ -875,6 +874,7 @@ function renderToday() {
       </div>
       <div class="stack">
         ${habitsMiniCard(d)}
+        ${notesCard()}
         ${goalsMiniCard()}
       </div>
     </div>`;

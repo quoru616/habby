@@ -892,10 +892,8 @@ html[data-theme="dark"] { --row: color-mix(in srgb, var(--soft), var(--text) 6%)
 .inbox-title { display: block; font-size: 17px; font-weight: 500; line-height: 1.35; }
 .inbox-item .chip { border-style: solid; border-color: color-mix(in srgb, var(--muted) 45%, transparent); color: var(--text); }
 /* Notes to self on Today: handwritten, side by side when there is room */
-.t-notes { margin-bottom: 20px; }
 .t-notes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 28px; }
 .t-notes li { font-size: 21px; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
-@media (max-width: 760px) { .t-notes { margin-bottom: 0; } }
 .inbox-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .inbox-acts { display: flex; align-items: center; gap: 4px; flex: none; }
 .inbox-acts .chip { margin: 0; }
