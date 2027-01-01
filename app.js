@@ -1066,9 +1066,8 @@ function renderCalendar() {
           const ev = shownOn(d);
           const info = dayInfo(d);
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
-          return `<button class="${cls}" data-act="cal-pick" data-date="${d}"${info.photo ? ` style="--photo:url('${info.photo}')"` : ''}>
+          return `<button class="${cls}" data-act="cal-pick" data-date="${d}" style="--i:${parse(d).getDate()}${info.photo ? `;--photo:url('${info.photo}')` : ''}">
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
-            ${d <= today ? `<svg class="lived${d === today ? ' half' : ''}" viewBox="0 0 100 10" preserveAspectRatio="none" style="--i:${parse(d).getDate()}" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M0 5C${i % 2 ? '18 9 38 1 60 4S88 8 100 5' : '20 1 40 9 60 6S88 2 100 5'}"/></svg>` : ''}
             ${info.fav ? `<span class="cal-fav${just('fav' + d)}" title="Favourite day">${ICON.heart}</span>` : ''}
             ${ev.map((e, k) => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}${k > 2 ? ' extra' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${ev.length > 3 ? `<span class="cal-more">+${ev.length - 3}</span>` : ''}
