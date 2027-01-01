@@ -998,8 +998,6 @@ button:not(.tab):active { scale: .96; }
 .goal-section-head { position: relative; } .goal-section-head::after { inset: auto 0 -3px; }
 
 /* the round + : beside the bar on a phone, by the photo on a computer */
-.add-btn { position: fixed; z-index: 11; left: 168px; top: 20px; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--accent); color: var(--card); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 34%, transparent); }
-.add-btn svg { width: 24px; height: 24px; stroke-width: 2.1; }
 #add-dialog .card { display: grid; gap: 18px; padding: 24px; }
 #add-dialog input[type="text"] { margin: 0; border: 0; padding: 2px 0; background: none; font: 500 23px/1.3 var(--serif); }
 #add-dialog .chips { gap: 8px; align-items: center; }
@@ -1127,10 +1125,10 @@ button:not(.tab):active { scale: .96; }
 .stars, .stars-row { width: 290px; } .stars { height: 50px; } .stars-row { gap: 10px; } .stars-row svg { width: 50px; height: 50px; stroke-width: 1.2; }
 .rate-word { margin-top: 10px; font-size: 24px; line-height: 1.2; color: var(--accent); }
 
+@media (max-width: 360px) { .inbox-acts { flex-wrap: wrap; } .dl-more { gap: 18px; } }
 @media (min-width: 761px) { body[data-tab="today"] .top { margin-bottom: 10px; } }
 @media (max-width: 1000px) { .today-grid > .stack { display: grid; } }
 @media (max-width: 760px) {
-  .side { right: 84px; } .add-btn { left: auto; top: auto; right: 14px; bottom: max(12px, calc(env(safe-area-inset-bottom) - 12px)); width: 60px; height: 60px; transition: opacity .3s; } .add-btn svg { width: 28px; height: 28px; }
   #add-dialog { width: 100%; max-width: none; margin: auto 0 0; } #add-dialog .card { border-radius: 24px 24px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); } #add-dialog:not(.shown) { opacity: 1; transform: translateY(100%); }
   body[data-tab="today"] #page { display: block; } body[data-tab="today"] #page > .today-grid { display: grid; gap: 34px; } body[data-tab="today"] .rest-note { margin-bottom: 20px; }
   .t-habits, .t-goals { display: none; } /* on a phone Today is the day itself, both are one tap away in the bar */

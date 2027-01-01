@@ -766,7 +766,7 @@ function lineCard(d) {
       ${fin.length ? `<button class="dl-fold muted small" data-act="fold" aria-expanded="${!ui.fold}">${ui.fold ? `${fin.length} done` : 'Hide what is done'}</button>${ui.fold ? '' : fin.map(task).join('')}` : ''}
       ${soon ? `<div class="list-row dl-next muted"><span class="dl-dot"></span><span class="grow">${fmt(soon.day, { weekday: 'long' })}: ${esc(soon.title)}</span>${soon.time ? `<time>${esc(soon.time)}</time>` : ''}</div>` : ''}
     </div>
-    <div class="dl-more"><button class="link" data-act="pl-view" data-v="week">See the whole week</button><button class="link" data-act="pl-view" data-v="month">Month</button></div>
+    <div class="dl-more"><button class="link" data-act="add">Add something</button><button class="link" data-act="pl-view" data-v="week">Week</button><button class="link" data-act="pl-view" data-v="month">Month</button></div>
   </section>`;
 }
 // The next one-off thing of the coming week (no classes or workdays) or a planned task: the line runs on towards it.
@@ -1714,7 +1714,7 @@ const actions = {
     const id = el.dataset.id;
     openMenu(el, `<button data-act="rename-note" data-id="${id}">${ICON.edit}Edit</button><button class="danger" data-act="delete-note" data-id="${id}">${ICON.del}Delete</button>`);
   },
-  // the round + on every page: one field, then where it goes
+  // Add something (Today, Notes to self): one field, then where it goes
   add(el) {
     const dlg = document.getElementById('add-dialog'), today = todayISO(), day = ui.tab === 'today' && ui.day > today ? ui.day : today;
     const to = el.dataset.where ?? (ui.tab === 'inbox' ? 'inbox' : day), next = addDays(today, 1);
