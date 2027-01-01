@@ -40,7 +40,7 @@ html[data-design="bloom"] .top { align-items: flex-start; }
 [data-design="bloom"] .tab.active svg { color: var(--mark); }
 [data-design="bloom"] .card { border-color: transparent; box-shadow: 0 10px 30px rgb(60 80 170 / .10); }
 [data-design="bloom"] .btn { border-radius: 99px; }
-[data-design="bloom"] input:is([type="text"], [type="date"], [type="time"]), [data-design="bloom"] select { background: var(--soft); border-color: transparent; border-radius: 14px; }
+[data-design="bloom"] input:is([type="text"], [type="date"], [type="time"]), [data-design="bloom"] select { background-color: var(--soft); border-color: transparent; border-radius: 14px; }
 [data-design="bloom"] .pill { color: #17171c; background: color-mix(in srgb, var(--hc) 42%, #fff); border: 1.5px solid #17171c; font-weight: 600; }
 [data-design="bloom"] .pill.done { color: #fff; }
 html[data-design="bloom"] .pill.done > span:last-child::before { content: "✓ "; }
