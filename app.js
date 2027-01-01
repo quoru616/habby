@@ -801,6 +801,68 @@ function drawLine() {
   move(tip, { opacity: [0, 0, 1], offset: [0, .8, 1] }, 1500);
 }
 
+// Calendar: a pencil line wanders through the days that are over, row after row, with a loop here and there; the days it has
+// passed turn grey, then today is scribbled round. The owner drew this by hand on 2027-01-01. It plays when Plan or another month opens.
+let lived = {};
+function drawLived() {
+  const grid = document.querySelector('.cal-card:not(.pl-month) .cal-grid');
+  if (!grid) return void (lived = {});
+  const key = ui.calMonth + todayISO();
+  if (lived.key !== key) lived = { key, at: performance.now() };
+  grid.querySelector('.lived')?.remove();
+  const small = innerWidth <= 760, rows = new Map(), paths = [], A = small ? 14 : 20;
+  let seed = +ui.calMonth.replace('-', '') * 7 % 9973, t = 350; // the same month is always drawn the same way
+  const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
+  // a smooth curve through the points, as many short steps
+  const curve = p => p.slice(0, -1).flatMap((b, i) => {
+    const a = p[i - 1] ?? b, c = p[i + 1], d = p[i + 2] ?? c;
+    return Array.from({ length: 14 }, (_, k) => { const s = k / 14; return [0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * s + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * s * s + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * s ** 3)); });
+  });
+  const add = (p, speed, cls) => {
+    const sum = [0]; p.slice(1).forEach((q, i) => sum.push(sum[i] + Math.hypot(q[0] - p[i][0], q[1] - p[i][1])));
+    const ms = sum.at(-1) / speed;
+    paths.push(`<path class="${cls}" pathLength="1" style="--d:${t | 0}ms;--t:${ms | 0}ms" d="M${p.map(q => q.map(n => n.toFixed(1)).join(' ')).join('L')}"/>`);
+    const began = t; t += ms + 60;
+    return i => began + sum[i] / speed;
+  };
+  for (const d of grid.querySelectorAll('.cal-day:not(.empty)')) (rows.get(d.offsetTop) ?? rows.set(d.offsetTop, []).get(d.offsetTop)).push(d);
+  const speed = small ? .85 : 1.6;
+  for (const [top, days] of rows) {
+    const w = days[0].offsetWidth, y = top + (small ? 46 : 54), x0 = days[0].offsetLeft + w * .16, end = days.at(-1).offsetLeft + w * .88;
+    const free = days.filter((d, i) => i && i < days.length - 1 && !d.querySelector('.cal-ev')), at = rnd(0, 1); // the loop is on a day without plans, or they would cover it
+    const loop = days.length > 3 && free.length ? free[at * free.length | 0].offsetLeft + w * .42 : Infinity;
+    const p = [[x0 - 1, y + A * .7], [x0 + w * .12, y - A * .5]];
+    let x = x0 + w * .5, up = true, looped = false;
+    while (x < end - w * .6) {
+      if (!looped && x > loop - w * .4) { // up, over to the left and down again
+        x = loop;
+        p.push([x, y + A * .9], [x + w * .24, y + A * .1], [x + w * .2, y - A * .95], [x - w * .04, y - A * .8], [x - w * .03, y + A * .3], [x + w * .28, y + A * .95]);
+        x += w * .85; up = true; looped = true; continue;
+      }
+      p.push([x, y + (up ? -1 : 1) * A * rnd(.55, 1)]); up = !up; x += w * rnd(.85, 1.3);
+    }
+    p.push([end - w * .22, y + (up ? -1 : 1) * A * .55], [end - w * .04, y + (up ? -.1 : .5) * A], [end, y + (up ? .5 : .35) * A]);
+    const past = days.filter(d => d.classList.contains('past'));
+    if (!past.length) continue;
+    let line = curve(p); const stop = past.at(-1).offsetLeft + w * .88;
+    if (past.length < days.length) line = line.slice(0, line.findLastIndex(q => q[0] <= stop) + 1);
+    const when = add(line, speed, '');
+    for (const d of past) d.style.setProperty('--d', (when(Math.max(0, line.findIndex(q => q[0] > d.offsetLeft + w * .55))) | 0) + 'ms');
+  }
+  const num = grid.querySelector('.today .num');
+  if (num) {
+    const g = grid.getBoundingClientRect(), b = num.getBoundingClientRect(), cx = b.left - g.left + b.width / 2, cy = b.top - g.top + b.height / 2, R = small ? 17 : 20;
+    const p = [[cx - R * 1.35, cy + R * .1]];
+    for (let k = 0; k < 27; k++) { const q = -2.7 + k * .78, s = R * (1.16 - k * .008) * rnd(.86, 1.1); p.push([cx + s * Math.cos(q) * 1.08 + rnd(-1, 1), cy + s * Math.sin(q) + rnd(-1, 1)]); }
+    add(curve(p), speed * .75, 'round');
+  }
+  if (!paths.length) return;
+  const ago = performance.now() - lived.at;
+  grid.classList.toggle('drawing', ago < t + 400);
+  grid.style.setProperty('--ago', -Math.round(ago) + 'ms'); // a redraw in the middle goes on from where it was
+  grid.insertAdjacentHTML('beforeend', `<svg class="lived" aria-hidden="true">${paths.join('')}</svg>`);
+}
+
 // Sub-goals: goal.steps = [{ id, title, done }]. With them the bar shows them, without them the linked habit.
 function goalSteps(g) {
   const all = g.steps ?? [];
@@ -1066,8 +1128,8 @@ function renderCalendar() {
           const ev = shownOn(d);
           const info = dayInfo(d);
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
-          return `<button class="${cls}" data-act="cal-pick" data-date="${d}" style="--i:${parse(d).getDate()}${info.photo ? `;--photo:url('${info.photo}')` : ''}">
-            <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
+          return `<button class="${cls}" data-act="cal-pick" data-date="${d}" ${info.photo ? `style="--photo:url('${info.photo}')"` : ''}>
+            <span class="num">${parse(d).getDate()}</span>
             ${info.fav ? `<span class="cal-fav${just('fav' + d)}" title="Favourite day">${ICON.heart}</span>` : ''}
             ${ev.map((e, k) => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}${k > 2 ? ' extra' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
             ${ev.length > 3 ? `<span class="cal-more">+${ev.length - 3}</span>` : ''}
@@ -1470,7 +1532,7 @@ function render() {
   }
   const yr = document.querySelector('.yr .now');
   if (yr) yr.closest('.yr-scroll').scrollLeft = yr.offsetLeft - 200;
-  drawLine();
+  drawLine(); drawLived();
   settle();
   runAnims();
   ui.just = null;
@@ -2743,8 +2805,8 @@ setInterval(() => {
   renderTop(); rollDay();
   if (ui.tab === 'today' && document.querySelector('.dl-now') && !document.querySelector('.habit-menu, dialog[open]') && !drag && !press) renderKeep(); // the "now" point moves on
 }, 60000);
-addEventListener('resize', drawLine);
-document.fonts?.ready.then(drawLine);
+addEventListener('resize', () => { drawLine(); drawLived(); });
+document.fonts?.ready.then(() => { drawLine(); drawLived(); });
 addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
 document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active
