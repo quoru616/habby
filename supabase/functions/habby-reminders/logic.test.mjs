@@ -126,3 +126,11 @@ console.log('logic ok');
   if (say(null) !== 'Old name' || say('a') !== 'New name' || say('b') !== null || say('gone') !== null || say('a', null) !== 'Old name') throw new Error('reminderText');
   console.log('reminderText ok');
 }
+
+{ // the assistant's message replaces the plain one of the same time, and only that one
+  const { dashboardMessages, reminderHtml } = await import('./logic.js');
+  const data = { days: { '2026-12-28': { tasks: [{ id: 'a', title: 'Essay', done: false }] } } }, at = (t, w) => dashboardMessages(data, '2026-12-28', t, '', w).length;
+  assert.deepEqual([at('08:00', []), at('08:00', ['☀️ Hi']), at('08:00', ['💬 Hi', 'Essay']), at('21:30', ['☀️ Hi']), at('21:30', ['🌙 Hi'])], [1, 0, 1, 1, 0]);
+  assert.deepEqual([reminderHtml('Do <it>'), reminderHtml('💬 a<b')], ['⏰ <b>Do &lt;it&gt;</b>', '💬 a&lt;b']);
+  console.log('assistant messages ok');
+}

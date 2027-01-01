@@ -51,8 +51,14 @@ function tasksOn(data, date) {
 const pauseOn = (data, date) => data?.pauses?.find(p => p.from <= date && date <= p.to);
 const sickOn = (data, date) => data?.pauses?.find(p => p.sick && p.to === '9999-12-31' && p.from <= date);
 
+// Messages the assistant on the PC wrote (bot/assistant.js) carry their own icon and are sent as they are, without the alarm clock.
+const ASSISTANT = { morning: '☀️', day: '💬', evening: '🌙' };
+const reminderHtml = text => /^(☀️|💬|🌙|Claude about )/u.test(text) ? esc(text) : `⏰ <b>${esc(text)}</b>`;
+
 // force: 'morning' | 'evening' sends that message now (for testing).
-function dashboardMessages(data, date, time, force = '') {
+// written: today's texts from the assistant; its morning or evening message replaces the plain one.
+function dashboardMessages(data, date, time, force = '', written = []) {
+  const has = kind => written.some(t => t.startsWith(ASSISTANT[kind]));
   const out = [];
   const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
@@ -65,7 +71,7 @@ function dashboardMessages(data, date, time, force = '') {
 
   if (sick && (time === TIMES.morning || force === 'morning')) {
     if (events.length) out.push('🍵 <b>Одужуй.</b> Плани сховано, але в календарі сьогодні є:\n' + events.map(e => `• ${e.time || 'весь день'} ${esc(e.title)}`).join('\n'));
-  } else if (time === TIMES.morning || force === 'morning') {
+  } else if ((time === TIMES.morning && !has('morning')) || force === 'morning') {
     const lines = ['☀️ <b>Доброго ранку!</b>'];
     if (paused) lines.push(`${paused.title ? esc(paused.title) + ': с' : 'С'}ьогодні чіл-день, нічого не обов'язково, стріки не згорять.`);
     const open = tasks.filter(t => !t.done);
@@ -83,7 +89,7 @@ function dashboardMessages(data, date, time, force = '') {
   }
 
   // One evening message instead of two: what is not ticked yet, then the review nudge.
-  if (!sick && (time === TIMES.evening || force === 'evening')) {
+  if (!sick && ((time === TIMES.evening && !has('evening')) || force === 'evening')) {
     const lines = [];
     const left = habits.filter(h => !doneHabits.includes(h.id));
     if (left.length) lines.push(`Звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}`);
@@ -170,7 +176,7 @@ Deno.serve(async req => {
   const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days, pauses:data->pauses').eq('user_id', me).maybeSingle()).data : null;
   for (const r of due ?? []) {
     const text = reminderText(board, r, date);
-    if (text) await send(`⏰ <b>${esc(text)}</b>`);
+    if (text) await send(reminderHtml(text));
     await db.from('reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id);
     sent.push('reminder: ' + r.text);
   }
@@ -183,7 +189,10 @@ Deno.serve(async req => {
     .eq('user_id', me).maybeSingle();
   if (readError) return new Response(readError.message, { status: 500 });
   const data = full ? row?.data : row;
-  if (data) for (const text of dashboardMessages(data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
+  // did the assistant on the PC write today's morning or evening message? If this cannot be read, the plain one goes out
+  const written = Object.values(TIMES).includes(time)
+    ? (await db.from('reminders').select('text').eq('user_id', me).eq('task_date', date).is('task_id', null)).data?.map(r => r.text) ?? [] : [];
+  if (data) for (const text of dashboardMessages(data, date, time, force, written)) { await send(text); sent.push(text.slice(0, 40)); }
   if (data && backup) { await sendBackup(data, date); sent.push('backup'); }
 
   return Response.json({ ok: true, kyiv: `${date} ${time}`, sent });
