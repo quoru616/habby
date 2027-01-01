@@ -235,7 +235,6 @@ textarea { width: 100%; resize: vertical; min-height: 72px; }
 .ev-check input { width: 19px; height: 19px; }
 .ev-why { display: block; color: var(--accent); font-size: 17px; line-height: 1.2; }
 .cal-ev.done { text-decoration: line-through; opacity: .55; }
-.routine-item .list-row { padding-bottom: 4px; }
 
 /* ---------- Today ---------- */
 .hand { font-family: var(--hand); }
@@ -379,8 +378,6 @@ h2.eyebrow { font-size: 11.5px; }
 .hm-days { display: flex; gap: 3px; padding: 6px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .habit-menu .hm-days button { width: auto; flex: 1; justify-content: center; padding: 6px 0; font-size: 12px; border-radius: 7px; color: var(--muted); }
 .habit-menu .hm-days button.on { background: var(--accent); color: var(--card); }
-.done-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
-.done-line .eyebrow { margin-right: 4px; }
 .fav-count { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; }
 .fav-count svg { width: 13px; height: 13px; fill: currentColor; stroke: none; }
 .fav-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
@@ -730,11 +727,10 @@ button, a, input, label { touch-action: manipulation; }
 
 /* ---------- Review ---------- */
 .chip.on { color: var(--accent); border-color: var(--accent); }
-/* one column: rating, then the day's list, then the rest */
+/* one column: rating first */
 @media (max-width: 1000px) {
   .review-grid .stack { display: contents; }
   .review-grid .rate-card { order: -4; }
-  .review-grid .routine { order: -3; }
 }
 
 /* ---------- Review: stars of the last four weeks ---------- */
@@ -986,14 +982,14 @@ button:not(.tab):active { scale: .96; }
 
 /* ---------- 2027-01: One line. The day on a hand-drawn line, a round +, thinner frames ---------- */
 /* dividers: a line drawn by hand instead of a ruler. The parent keeps `position: relative`. */
-:is(.list-row + .list-row, .task + .task, .routine-item + .routine-item, .note-list li + li, .t-notes li + li, .ready-check):not(.dl *) { position: relative; }
-:is(.list-row + .list-row, .task + .task, .routine-item + .routine-item, .note-list li + li, .t-notes li + li, .ready-check):not(.dl *)::before, .goal-section-head::after {
+:is(.list-row + .list-row, .task + .task, .note-list li + li, .t-notes li + li, .ready-check):not(.dl *) { position: relative; }
+:is(.list-row + .list-row, .task + .task, .note-list li + li, .t-notes li + li, .ready-check):not(.dl *)::before, .goal-section-head::after {
   content: ""; position: absolute; inset: -3px 0 auto; height: 7px; background: color-mix(in srgb, var(--accent) 38%, var(--line)); pointer-events: none;
   -webkit-mask: var(--wave) 0 0 / 100% 100%; mask: var(--wave) 0 0 / 100% 100%;
 }
 :root { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 7' preserveAspectRatio='none'%3E%3Cpath d='M1 4C60 1.500 120 5.500 190 3.500S330 1.500 400 4s140 1 199-1' fill='none' stroke='%23000' stroke-width='1.500' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
-:is(.list-row, .task, .routine-item, li):nth-child(even)::before { scale: -1 1; } /* no two the same */
-.enter :is(.list-row, .task, .routine-item, li, .goal-mini, .ready-check)::before, .enter .goal-section-head::after { animation: wipe .9s var(--ease) both; }
+:is(.list-row, .task, li):nth-child(even)::before { scale: -1 1; } /* no two the same */
+.enter :is(.list-row, .task, li, .goal-mini, .ready-check)::before, .enter .goal-section-head::after { animation: wipe .9s var(--ease) both; }
 @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .goal-section-head { position: relative; } .goal-section-head::after { inset: auto 0 -3px; }
 

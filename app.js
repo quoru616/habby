@@ -1383,33 +1383,6 @@ const rating = r => r.rating ?? r.mood ?? 0;
 const ratingWord = v => !v ? 'How did the day feel?' : v <= 1 ? 'Rough' : v <= 2 ? 'Meh' : v <= 3 ? 'Okay' : v <= 4 ? 'Good' : 'Great';
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 
-// The day's routine (calendar) and habits in one card. Done ones collapse into a line of chips
-// (tap to untick). What did not happen only has a tick box: nobody asks why (the owner's wish).
-function dayCheckCard(d) {
-  if (d > todayISO()) return '';
-  const ev = eventsOn(d).filter(e => !e.yearly), hs = habitsOn(d);
-  if (!ev.length && !hs.length) return '';
-  const items = [
-    ...ev.map(e => ({ title: e.title, time: e.time, done: evDone(d, e.id), act: 'toggle-ev', id: e.id })),
-    ...hs.map(h => ({ title: h.title, done: habitDone(d, h.id), act: 'toggle-habit', id: h.id, habit: true })),
-  ];
-  const done = items.filter(x => x.done), left = resting(d) ? [] : items.filter(x => !x.done);
-  if (resting(d) && !done.length) return '';
-  const rest = paused(d);
-  return `<section class="card routine">
-    ${cardHead('Your day', `<span class="muted small">${rest ? `${done.length} done${holidayOff(d) ? ' · nothing is a must' : ''}` : `${done.length} of ${items.length} done`}</span>`)}
-    ${left.map(x => `<div class="routine-item">
-      <div class="list-row">
-        <label class="check ev-check${just((x.habit ? 'h' : 'e' + d) + x.id)}" title="Done">
-          <input type="checkbox" data-act="${x.act}" data-date="${d}" data-id="${x.id}"></label>
-        ${x.time ? `<span class="time">${esc(x.time)}</span>` : ''}
-        <span class="grow">${esc(x.title)}${x.habit ? ' <span class="muted small">habit</span>' : ''}</span>
-      </div>
-    </div>`).join('')}
-    ${done.length ? `<div class="done-line"><span class="eyebrow">Done</span>${done.map(x => `<button class="chip on" data-act="${x.act}" data-date="${d}" data-id="${x.id}" title="Tap to untick">✓ ${esc(x.title)}</button>`).join('')}</div>` : ''}
-  </section>`;
-}
-
 // Claude's Sunday review of the week (weeks[Monday].claude, written by the bot), shown on every day of that week.
 function weekNote(d) {
   const mon = addDays(d, -((parse(d).getDay() + 6) % 7)), text = state.weeks?.[mon]?.claude?.trim();
@@ -1459,7 +1432,6 @@ function renderReview() {
       </div>
       <div class="rate-word hand">${ratingWord(v)}</div>
     </section>
-    ${dayCheckCard(d)}
     <section class="card journal">
       ${field('note', 'What mattered today?', 'a word or a page, or nothing…')}
       ${OLD_QUESTIONS.filter(([key]) => r[key]?.trim()).map(([key, label]) => field(key, label)).join('')}
