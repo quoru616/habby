@@ -878,7 +878,8 @@ function weekDoneCard(d) {
 function renderToday() {
   const d = ui.day;
   if (resting(d)) return restCard();
-  const quote = `<p class="hand day-quote">${todayQuote()}</p>`;
+  // the quote in the banner has a line drawn under it, so it is the first thing seen on Today
+  const said = todayQuote(), quote = `<p class="hand day-quote${said.length > 80 ? ' long' : ''}">${said.replace('</span>', '<svg viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M2 6C30 2 52 8 84 5S146 3 198 6"/></svg></span>')}</p>`;
   if (ui.view !== 'day') return restNote(d, todayQuote()) + plannerCard(d); // the week and the month have the page to themselves
   // Old reviews had a focus for tomorrow; now the next day's advice comes from Claude's notes.
   const prev = review(addDays(d, -1)), focus = prev.focus?.trim(), note = prev.claude?.trim().split('\n')[0].replace(/^[•\-*\s]+/, '');
