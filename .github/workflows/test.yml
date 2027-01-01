@@ -1,0 +1,19 @@
+# Runs every test on each change, before it is merged and goes live.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          for f in *.js bot/*.js; do node --check "$f" || exit 1; done
+          for f in $(git ls-files '*.test.mjs'); do echo "$f"; node "$f" || exit 1; done

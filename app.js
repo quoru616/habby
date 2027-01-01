@@ -75,7 +75,7 @@ const QUOTES = [
 const HABIT_COLORS = ['#c9524b', '#5b74d6', '#a259b5', '#3c9a85', '#c77a42', '#c4577f', '#6f8a3a'];
 
 // ---------- state ----------
-let state = Store.load();
+let state = Store.open();
 const ui = {
   tab: 'today',
   day: todayISO(),          // date shown on Today
@@ -105,14 +105,22 @@ function rollDay() {
   for (const k of ['day', 'habitDay', 'calDay']) if (ui[k] === shown.day) ui[k] = now.day;
   if (ui.calMonth === shown.day.slice(0, 7)) ui.calMonth = ui.calDay.slice(0, 7);
   shown = now;
+  Copies.add(now.day, state);
   renderKeep();
 }
 
 function save() {
   const log = state.habitLog[todayISO()];
   if (log) log.total = habitsOn(todayISO()).length; // a habit added, deleted or moved to other days changes today's plan
-  Store.save(state);
+  state = Store.save(state);
 }
+// Another window of Habby saved something: show it here too.
+addEventListener('storage', e => {
+  if (e.key !== Store.KEY || !e.newValue) return;
+  state = Store.open();
+  renderKeep();
+});
+addEventListener('store-full', () => toast('This browser has no room left, so the last change is <b>not saved</b>. Delete a photo and try again.', 0));
 // ---------- a small message at the bottom: Undo after a delete, a new version of the app ----------
 function hideToast(t) { t.classList.add('leaving'); setTimeout(() => t.remove(), 320); } // it slides away, never blinks out
 function hideToasts() { document.querySelectorAll('.toast:not(.update):not(.leaving)').forEach(hideToast); }
@@ -129,12 +137,12 @@ function toast(html, ms = 6000) {
 let lastDelete = null; // { before, after } JSON of the data around the last delete
 // The site changed since this page loaded: offer a reload (no more Ctrl+Shift+R).
 // Only the size half of the ETag ("time-size") is compared: GitHub's servers give the same file different times.
-// shortcut: an update that keeps the size of all six files goes unnoticed; add a version number if that ever matters.
+// shortcut: an update that keeps the size of all these files goes unnoticed; add a version number if that ever matters.
 let shellTag = null;
 async function checkVersion() {
   if (location.protocol === 'file:') return;
   try {
-    const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js', 'sync.js'].map(f =>
+    const tags = await Promise.all(['index.html', 'app.js', 'style.css', 'designs.css', 'designs.js', 'sync.js', 'store.js'].map(f =>
       fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag')?.split('-').pop())));
     const tag = tags.join('|');
     if (shellTag && tag !== shellTag && !document.querySelector('.toast.update'))
@@ -244,7 +252,7 @@ function smooth() {
 }
 // Data that arrived from the cloud (sync.js): show it without sending it back up.
 function applyRemote(data) {
-  state = { ...Store.empty(), ...data }; Store.save(state, true);
+  state = Store.clean(data); Store.save(state, true);
   renderKeep();
 }
 // Redraw without disturbing someone who is typing: Review answers and "why not" get their text and cursor back
@@ -1534,7 +1542,12 @@ function render() {
   const page = document.getElementById('page'), active = document.activeElement, forms = () => [...page.querySelectorAll('form[data-form]')];
   const drafts = forms().filter(f => f.dataset.form === 'pause' || f.querySelector('input[type="text"]')?.value.trim()), key = f => JSON.stringify({ ...f.dataset });
   const settle = motion(page);
-  page.innerHTML = PAGES[ui.tab]();
+  try { page.innerHTML = PAGES[ui.tab](); }
+  catch (err) { // never a blank page: say so and offer a way out, the other pages still work
+    console.error(err);
+    page.innerHTML = `<section class="card"><h2>This page could not open</h2><p class="muted">Your data is safe, the other pages still work.</p>
+      <div class="pf-btns"><button class="btn" data-act="reload">Reload</button><button class="btn ghost" data-act="export">Download a copy</button></div></section>`;
+  }
   for (const f of drafts) {
     forms().find(x => key(x) === key(f))?.replaceWith(f);
     if (f.isConnected && f.contains(active)) active.focus({ preventScroll: true });
@@ -1666,6 +1679,11 @@ const actions = {
     ui.pfPhoto = state.profile?.photo || '';
     document.getElementById('pf-name').value = state.profile?.name || 'L';
     paintProfilePreview();
+    Copies.days().catch(() => []).then(days => {
+      const el = document.getElementById('pf-days');
+      el.hidden = !days.length;
+      el.innerHTML = '<option value="">Earlier day…</option>' + days.reverse().map(d => `<option value="${d}">${fmt(d)}</option>`).join('');
+    });
     openSheet(document.getElementById('profile-dialog'));
   },
   'pf-close'() { closeSheet(document.getElementById('profile-dialog')); },
@@ -2730,9 +2748,16 @@ document.getElementById('pf-file').addEventListener('change', async e => {
 document.getElementById('import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
-  if (!file) return;
+  if (file) restore(() => file.text());
+});
+document.getElementById('pf-days').addEventListener('change', e => {
+  const day = e.target.value;
+  e.target.value = '';
+  if (day) restore(() => Copies.get(day));
+});
+async function restore(read) {
   try {
-    const data = JSON.parse(await file.text());
+    const data = JSON.parse(await read());
     if (typeof data !== 'object' || !data.days || !Array.isArray(data.events) || !Array.isArray(data.goals)) throw new Error('not a dashboard backup');
     // First offer the gentle way: only bring back calendar items, goals, habits and notes that are gone now.
     const kinds = ['events', 'goals', 'habits', 'notes', 'journal', 'lists', 'board'];
@@ -2743,12 +2768,13 @@ document.getElementById('import-file').addEventListener('change', async e => {
       return commit();
     }
     if (!confirm('Replace ALL current data with this backup? Changes made since the backup will be lost.')) return;
-    state = { ...Store.empty(), ...data };
+    state = Store.clean(data);
+    Sync.replacing = true;
     commit();
   } catch (err) {
-    alert('Could not read this file: ' + err.message);
+    alert('Could not read this copy: ' + err.message);
   }
-});
+}
 
 // Refresh the greeting once a minute (morning → afternoon etc.)
 setInterval(() => {
@@ -2760,6 +2786,7 @@ addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
 document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active
 route();
+Copies.add(todayISO(), state);
 checkVersion();
 setInterval(checkVersion, 10 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { rollDay(); checkVersion(); } });
