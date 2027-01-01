@@ -1072,13 +1072,17 @@ button:not(.tab):active { scale: .96; }
 /* a new habit: written by hand on a line, which takes the colour the habit will get; its days open while you write */
 .habit-add { --ink: color-mix(in srgb, var(--hc) 55%, var(--text)); margin-top: 8px; color: var(--ink); }
 .habit-add .row { gap: 12px; min-height: 50px; padding: 6px 4px 2px 6px; }
-.habit-add .row input[type="text"] { border: 0; border-radius: 0; background: none; padding: 0; font-size: 25px; line-height: 1.25; color: inherit; } .habit-add input::placeholder { color: var(--muted); opacity: .85; }
+.habit-add .row input[type="text"] { width: 0; border: 0; border-radius: 0; background: none; padding: 0; font-size: 25px; line-height: 1.25; color: inherit; } .habit-add input::placeholder { color: var(--muted); opacity: .85; }
 .ha-pen { display: grid; color: var(--muted); pointer-events: none; transition: rotate .35s var(--ease), color .3s; } .ha-pen svg { width: 20px; height: 20px; }
-.ha-go { border: 0; background: none; padding: 10px 4px; color: inherit; font-weight: 600; font-size: 15px; cursor: pointer; visibility: hidden; opacity: 0; transition: opacity .2s; } .habit-add:has(input:not(:placeholder-shown)) .ha-go { visibility: visible; opacity: 1; }
+.ha-go { border: 0; background: none; padding: 10px 4px; color: inherit; font-weight: 600; font-size: 15px; cursor: pointer; visibility: hidden; opacity: 0; transition: opacity .2s; } .habit-add:has([name="title"]:not(:placeholder-shown)) .ha-go { visibility: visible; opacity: 1; }
 .ha-line { display: block; width: 100%; height: 8px; overflow: visible; color: color-mix(in srgb, var(--muted) 45%, var(--line)); stroke-width: 1.8; } .ha-line .ink { stroke: var(--hc); stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .7s var(--ease), opacity .2s; }
 .ha-days { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .38s var(--ease), visibility .38s; } .ha-days > div { overflow: hidden; display: flex; gap: 4px; max-width: 480px; }
 .ha-days button { flex: 1; min-width: 0; min-height: 44px; padding: 6px 0 4px; border: 0; background: none; color: var(--muted); font: 400 20px/1 var(--hand); cursor: pointer; } .ha-days button[aria-pressed="true"] { color: inherit; text-decoration: underline wavy 1.4px; text-underline-offset: 6px; }
-.habit-add:is(:focus-within, :has(input:not(:placeholder-shown))) { .ha-days { grid-template-rows: 1fr; visibility: visible; } .ha-line .ink { stroke-dashoffset: 0; opacity: 1; } .ha-pen { rotate: -14deg; color: inherit; } }
+.habit-add:is(:focus-within, :has([name="title"]:not(:placeholder-shown))) { .ha-days { grid-template-rows: 1fr; visibility: visible; } .ha-line .ink { stroke-dashoffset: 0; opacity: 1; } .ha-pen { rotate: -14deg; color: inherit; } }
+/* a plan for the day: only the line; the time and how often come once you have written something */
+.ev-add { --hc: var(--accent); --ink: var(--accent); margin-top: 14px; }
+.habit-add .ha-more { display: none; gap: 8px; min-height: 0; padding: 14px 0 4px; } .ev-add:is(:has(input[name="title"]:not(:placeholder-shown)), :has(.tp.open)) .ha-more { display: flex; animation: ha-more .34s var(--ease); } @keyframes ha-more { from { opacity: 0; transform: translateY(-8px); } }
+.ev-add :is(.tp-btn, select) { min-height: 42px; border-radius: 99px; color: var(--text); } .ev-add .tp-pop { left: 0; right: auto; }
 
 /* Inbox: the same cards, smaller, side by side */
 .inbox { max-width: none; } .inbox > .notes-add { max-width: 760px; }

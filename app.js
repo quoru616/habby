@@ -902,6 +902,9 @@ function notesCard() {
     <ul>${notes.slice(0, 6).map(n => `<li class="hand">${esc(n.text)}</li>`).join('')}</ul></section>`;
 }
 
+// A line to write on by hand, with a pencil; Save and the rest of the form appear once there is text.
+const handLine = (ph, label) => `<div class="row"><input type="text" name="title" class="grow hand" placeholder="${ph}" aria-label="${label}" required autocomplete="off"><button class="ha-go">Save</button><span class="ha-pen">${ICON.pen}</span></div>
+        <svg class="ha-line" viewBox="0 0 600 7" preserveAspectRatio="none" aria-hidden="true">${['', ' class="ink" pathLength="1"'].map(k => `<path${k} d="M1 4C60 1.5 120 5.5 190 3.5S330 1.5 400 4s140 1 199-1"/>`).join('')}</svg>`;
 // ---------- Habits ----------
 function renderHabits() {
   const d = ui.habitDay;
@@ -934,8 +937,7 @@ function renderHabits() {
       ${state.habits.length ? '<div class="muted small habit-note">Numbers: days done in the last 30.</div>' : '<div class="empty">Add the things you want to do every day.</div>'}
       ${off.length ? `<div class="muted small habits-off">Not on ${d === today ? 'today' : fmt(d, { weekday: 'long' })}: ${off.map(h => `<button class="chip" data-act="habit-menu" data-id="${h.id}" title="Change, move or delete"><span data-text="${h.id}">${esc(h.title)}</span> · ${daysLabel(h)}</button>`).join(' ')}</div>` : ''}
       <form class="habit-add" data-form="add-habit" style="--hc:${newHabitColor()}">
-        <div class="row"><input type="text" name="title" class="grow hand" placeholder="one more habit…" aria-label="New habit" autocomplete="off"><button class="ha-go">Save</button><span class="ha-pen">${ICON.pen}</span></div>
-        <svg class="ha-line" viewBox="0 0 600 7" preserveAspectRatio="none" aria-hidden="true">${['', ' class="ink" pathLength="1"'].map(k => `<path${k} d="M1 4C60 1.5 120 5.5 190 3.5S330 1.5 400 4s140 1 199-1"/>`).join('')}</svg>
+        ${handLine('one more habit…', 'New habit')}
         <div class="ha-days"><div>${WD.map((w, k) => `<button type="button" data-act="ha-day" data-k="${k}" aria-pressed="true" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div></div>
       </form>
     </section>`}
@@ -1093,11 +1095,9 @@ function renderCalendar() {
             ${e.holiday ? `<button class="switch" role="switch" data-act="chill" data-date="${sel}" aria-checked="${paused(sel)}">Chill day<i></i></button>` : `<button class="icon-btn" data-act="edit-event" data-id="${e.id}" title="Edit">${ICON.edit}</button>
             <button class="icon-btn danger" data-act="delete-event" data-id="${e.id}" data-date="${sel}" title="${repeats(e) ? 'Remove from this day only' : 'Delete'}">${ICON.del}</button>`}
           </div>`).join('') : '<div class="empty">Nothing planned for this day.</div>'}
-        <form class="form-row" data-form="add-event">
-          <input type="text" name="title" placeholder="Add to the day" required autocomplete="off">
-          ${timePicker()}
-          ${kindSelect()}
-          <button class="btn">Add</button>
+        <form class="habit-add ev-add" data-form="add-event">
+          ${handLine('add to this day…', 'Add to this day')}
+          <div class="ha-more row">${timePicker()}${kindSelect()}</div>
         </form>
       </section>
 
