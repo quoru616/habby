@@ -18,6 +18,9 @@
 //   bun habby.js sick | sick off                              ill: plans hidden, streaks safe, no reminders, until "sick off"
 //   bun habby.js event "Title" --date YYYY-MM-DD [--time HH:MM] [--yearly | --weekly | --workdays [--alt "Other title" --alt-from YYYY-MM-DD]]
 //   bun habby.js move "Event" --time HH:MM [--date YYYY-MM-DD]   (only that day)
+//   bun habby.js move "Task or Inbox item" [--time HH:MM | --time off] [--to YYYY-MM-DD] [--date YYYY-MM-DD]   set its time, move it to another day
+//   bun habby.js busy "Text" [--time HH:MM] [--date]          what the owner is busy with now (the day's log on Today; no durations)
+//   bun habby.js voice <file>                                 a Telegram voice message → text, on this PC (see voice.js)
 //   bun habby.js skip "Event" [--date YYYY-MM-DD] [--to YYYY-MM-DD]   (repeating event off those days)
 //   bun habby.js review "Text" [--rating 1-5] [--date]          the answer to the evening question → that day's Review
 //   bun habby.js sent                                         the last messages the bot wrote first, and what "yes" to them means
@@ -59,7 +62,7 @@ for (let i = 1; i < args.length; i++) {
 }
 const date = flags.date || kyiv().date;
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail('Date must be YYYY-MM-DD');
-for (const k of ['remind', 'time']) if (typeof flags[k] === 'string') {
+for (const k of ['remind', 'time']) if (typeof flags[k] === 'string' && flags[k] !== 'off') {
   if (!/^\d{1,2}:\d{2}$/.test(flags[k])) fail(`--${k} must be HH:MM`);
   flags[k] = flags[k].padStart(5, '0');
 }
@@ -101,8 +104,8 @@ async function save(row) {
   const saved = await api(`dashboards?user_id=eq.${row.user_id}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=updated_at`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: row.data, updated_at: new Date().toISOString() }) });
   if (!saved?.length) fail('Habby was changed at the same moment from another device. Run the same command again.');
 }
-const addReminder = (row, text, when, taskId = null) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
-  body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(date, when).toISOString(), task_date: date, task_id: taskId }) });
+const addReminder = (row, text, when, taskId = null, day = date) => api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
+  body: JSON.stringify({ user_id: row.user_id, text, remind_at: kyivToDate(day, when).toISOString(), task_date: day, task_id: taskId }) });
 const tasksOf = (data, d) => (data.days[d] ??= { tasks: [] }).tasks;
 // Repeating tasks (same rule as the app): each due day gets a real task once; days[d].repeated = rules already added there.
 function repeatOn(r, d) {
@@ -201,13 +204,16 @@ switch (cmd) {
   }
   case 'sent': {
     const s = readLocal('assistant.json', {}).sent ?? [];
-    console.log(s.length ? s.slice(-5).map(x => `[${x.date} ${x.time}, ${x.kind}] ${x.text}${x.yes ? `\n  "Yes" means: ${x.yes}` : ''}`).join('\n\n') : 'The bot has not written first yet.'); process.exit();
+    console.log(s.length ? s.slice(-7).map(x => `[${x.date} ${x.time}, ${x.kind}] ${x.text}${x.yes ? `\n  "Yes" means: ${x.yes}` : ''}`).join('\n\n') : 'The bot has not written first yet.'); process.exit();
   }
   case 'quiet': {
     if (word !== 'off' && !/^\d{4}-\d{2}-\d{2}$/.test(word)) fail('Usage: quiet YYYY-MM-DD (last quiet day) or quiet off');
     const { quietUntil, ...rest } = readLocal('assistant.json', {});
     writeLocal('assistant.json', word === 'off' ? rest : { ...rest, quietUntil: word });
     console.log(word === 'off' ? 'The bot writes first again.' : `The bot will not write first up to and including ${word}.`); process.exit();
+  }
+  case 'voice': { // loaded only here, so a PC without the speech files still runs everything else
+    try { console.log(await (await import('./voice.js')).transcribe(pos[0]) || 'NOTHING HEARD'); process.exit(); } catch (e) { fail('voice: ' + e.message); }
   }
   case 'auto': // most minutes end here, without any traffic
     if (!due(kyiv().date, kyiv().time, dow(kyiv().date) === 6, readLocal('assistant.json', {}))) { console.log('{}'); process.exit(); }
@@ -226,6 +232,7 @@ switch (cmd) {
     const ev = eventsOn(data, d);
     if (ev.length) { console.log('Events:'); ev.forEach(e => console.log(`  [${data.eventLog?.[d]?.[e.id]?.done ? 'x' : ' '}] ${e.time || 'all day'} ${e.title}${e.yearly ? ' (yearly)' : e.weekly ? ' (weekly)' : e.workdays ? ' (workdays)' : ''}`)); }
     if (habitsOn(data, d).length) console.log('Habits: ' + habitsOn(data, d).map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}`).join(', '));
+    if (data.doing?.[d]?.length) console.log('Busy with: ' + data.doing[d].map(x => `${x.at} ${x.text}`).join('; '));
     break;
   }
   case 'day': {
@@ -243,6 +250,7 @@ switch (cmd) {
     if (data.dayInfo?.[d]?.fav) console.log('★ Marked as one of the favourite days.');
     if (ev.length) { console.log('Routine (calendar):'); ev.forEach(e => console.log(`  [${elog[e.id]?.done ? 'x' : ' '}] ${e.time || 'all day'} ${e.title}${!elog[e.id]?.done && elog[e.id]?.why ? ' — why not: ' + elog[e.id].why : ''}`)); }
     if (habitsOn(data, d).length) console.log('Habits: ' + habitsOn(data, d).map(h => `${log.done.includes(h.id) ? '✓' : '·'} ${h.title}${log.time?.[h.id]?.spent ? ' ' + log.time[h.id].spent + ' min' : ''}${!log.done.includes(h.id) && log.why?.[h.id] ? ' (why not: ' + log.why[h.id] + ')' : ''}`).join(', '));
+    if (data.doing?.[d]?.length) console.log('Busy with during the day: ' + data.doing[d].map(x => `${x.at} ${x.text}`).join('; '));
     console.log('Previous 7 days (tasks / habits / routine done, rating, reasons):');
     for (let k = 7; k >= 1; k--) {
       const p = new Date(Date.parse(d) - k * 864e5).toISOString().slice(0, 10);
@@ -368,8 +376,41 @@ switch (cmd) {
     console.log(`Event "${title}" on ${date}${typeof flags.time === 'string' ? ' at ' + flags.time : ''}${flags.yearly ? ', every year' : flags.weekly ? ', every week' : flags.workdays ? ', every workday' : ''}${flags.alt ? `; once a week "${flags.alt}" (from ${flags['alt-from']}, moves one workday later each week)` : ''}.`);
     break;
   }
-  case 'move': { // one day only: a repeating event skips that day and gets a one-off copy at the new time
-    if (!title || !/^\d{2}:\d{2}$/.test(flags.time || '')) fail('Usage: move "Event" --time HH:MM [--date YYYY-MM-DD]');
+  case 'busy': { // what the owner does through the day, one line each, without counting time
+    if (!title) fail('Usage: busy "Text" [--time HH:MM] [--date YYYY-MM-DD]');
+    const list = (data.doing ??= {})[date] ??= [], at = typeof flags.time === 'string' ? flags.time : kyiv().time;
+    list.push({ id: uid(), at, text: title });
+    list.sort((a, b) => a.at.localeCompare(b.at));
+    await save(row);
+    console.log(`In the day's log of ${date}: ${at} ${title}`);
+    break;
+  }
+  case 'move': { // an event moves for one day only: a repeating one skips that day and gets a one-off copy at the new time
+    const to = flags.to ?? date, time = flags.time, n = norm(title);
+    if (!title || (time !== undefined && time !== 'off' && !/^\d{2}:\d{2}$/.test(time)) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) fail('Usage: move "Task, Inbox item or event" [--time HH:MM | --time off] [--to YYYY-MM-DD] [--date YYYY-MM-DD]');
+    const inbox = data.inbox ?? [], pick = (list, name) => list.find(x => norm(x[name]) === n) ?? list.find(x => norm(x[name]).includes(n));
+    let task = pick(tasksOf(data, date).filter(t => !t.done && !t.inInbox), 'title');
+    const thought = !task && !findEvent(data, date, title) && pick(inbox, 'text');
+    if (task || thought) {
+      if (time === undefined && flags.to === undefined && task) fail('Say what to change: --time and/or --to');
+      if (to < kyiv().date) fail('A task cannot move to a past day.');
+      if (thought) {
+        task = { id: uid(), title: thought.text, done: false, subtasks: thought.subtasks ?? [] };
+        data.inbox = inbox.filter(x => x !== thought);
+        tasksOf(data, to).push(task);
+      } else if (to !== date) {
+        data.days[date].tasks = tasksOf(data, date).filter(t => t !== task);
+        tasksOf(data, to).push(task);
+      }
+      if (time === 'off') delete task.remind; else if (time) task.remind = time;
+      await save(row);
+      // the Telegram reminder follows the task: the old one goes, a new one is set for its time
+      await api(`reminders?task_id=eq.${encodeURIComponent(task.id)}&sent_at=is.null`, { method: 'DELETE' });
+      if (task.remind && kyivToDate(to, task.remind) > new Date()) await addReminder(row, task.title, task.remind, task.id, to);
+      console.log(`"${task.title}" is ${thought ? 'taken from the Inbox and planned' : 'planned'} for ${to}${task.remind ? ' at ' + task.remind : ', no time'}.`);
+      break;
+    }
+    if (!time || time === 'off' || to !== date) fail(`No open task or Inbox item called "${title}" on ${date}. For a calendar item only --time works. Run "today" and "inbox" to see the names.`);
     const ev = findEvent(data, date, title);
     if (!ev) fail(`No calendar item called "${title}" on ${date}. Run "today" to see the names.`);
     const orig = data.events.find(x => x.id === ev.id);
@@ -417,18 +458,19 @@ switch (cmd) {
   case 'auto': {
     const { date: d, time } = kyiv(), state = readLocal('assistant.json', {}), now = due(d, time, dow(d) === 6, state);
     if (!now) { console.log('{}'); break; }
-    // ill: never first; a chill day (holiday, pause): the plan and the evening question, but no nudge in the afternoon
-    if (illness(data)?.from <= d || (now.kind === 'day' && paused(data, d))) { console.log(JSON.stringify({ slot: now.slot, skip: illness(data) ? 'sick' : 'chill day' })); break; }
-    const sunday = dow(d) === 6, tomorrow = addDays(d, 1);
+    // ill: never first; a chill day (holiday, pause): the plan, the evening question and only two light ones in between
+    const week = dow(d) === 6 && now.n === 4; // Sunday's last one
+    if (illness(data)?.from <= d || (now.kind === 'day' && paused(data, d) && ![1, 3].includes(now.n))) { console.log(JSON.stringify({ slot: now.slot, skip: illness(data) ? 'sick' : 'chill day' })); break; }
+    const tomorrow = addDays(d, 1);
     fillRepeats(data, tomorrow); // only in memory: nothing is saved here
     const habitDay = x => { const plan = habitsOn(data, x), log = data.habitLog[x]; return { plan: log && x < d ? log.total : plan.length, done: x < d ? log?.done.length ?? 0 : plan.filter(h => log?.done.includes(h.id)).length, paused: paused(data, x) }; };
     const first = Object.keys(data.habitLog).sort()[0] ?? d, past = [];
     for (let x = d; x >= first || x === d; x = addDays(x, -1)) past.push(habitDay(x));
-    const goals = data.goals.filter(g => !g.done), week = data.weeks?.[monday(d)]?.claude;
-    const f = { date: d, time, sunday, streak: streakOf(past), goals, weekReady: !!week,
+    const goals = data.goals.filter(g => !g.done), review = data.weeks?.[monday(d)]?.claude;
+    const f = { date: d, time, n: now.n, sunday: week, streak: streakOf(past), goals, weekReady: !!review,
       today: { tasks: tasksOf(data, d), events: eventsOn(data, d) }, tomorrow: { tasks: tasksOf(data, tomorrow), events: eventsOn(data, tomorrow) } };
-    const why = now.kind === 'day' ? reasons(f, state) : { out: [] };
-    if (now.kind === 'day' && (why.busy || !why.out.length)) { console.log(JSON.stringify({ slot: now.slot, skip: why.busy ? 'busy' : 'no reason' })); break; }
+    const why = now.kind === 'day' ? reasons(f) : { out: [] };
+    if (now.kind === 'day' && (why.busy || (week && !why.out.length))) { console.log(JSON.stringify({ slot: now.slot, skip: why.busy ? 'busy' : 'no reason' })); break; }
     const showDay = (x, name) => {
       const log = data.eventLog?.[x] ?? {}, h = habitsOn(data, x), off = paused(data, x);
       return [`${name}, ${weekday(x)} ${x}${off ? ' (PAUSED: holiday or illness, nothing counts as missed)' : ''}`,
@@ -438,16 +480,17 @@ switch (cmd) {
     };
     const r = data.reviews[d] ?? {}, mem = readLocal('memory.json', []);
     const brief = [`Now: ${weekday(d)} ${d} ${time}, Kyiv.`, showDay(d, 'Today'), showDay(tomorrow, 'Tomorrow'),
-      ...(sunday && now.kind === 'day' ? [2, 3, 4, 5, 6, 7].map(n => showDay(addDays(d, n), 'Next')) : []),
+      ...(week ? [2, 3, 4, 5, 6, 7].map(n => showDay(addDays(d, n), 'Next')) : []),
       `Habit streak: ${f.streak.run} day(s)${f.streak.atRisk ? ', ends today without ' + f.streak.left + ' more habit(s)' : ''}.`,
       `Review today: ${r.rating ?? r.mood ?? 'no rating'}${r.note ? '; ' + r.note : '; no text'}`,
       `Tasks of the last 7 days: ${[7, 6, 5, 4, 3, 2, 1].flatMap(n => (data.days[addDays(d, -n)]?.tasks ?? []).map(t => `${t.title} [${t.done ? 'done' : 'open'}]`)).slice(-40).join('; ') || 'none'}`,
       `Goals: ${goals.map(g => g.title + (g.deadline ? ' (by ' + g.deadline + ')' : '')).join('; ') || 'none'}`,
       `Inbox (newest first): ${(data.inbox ?? []).slice(0, 15).map(i => i.text.slice(0, 200)).join('; ') || 'empty'}`,
-      ...(week && sunday ? ['Week review: ' + week] : []),
+      ...(review && week ? ['Week review: ' + review] : []),
+      `Busy with today (the owner's own words): ${(data.doing?.[d] ?? []).map(x => `${x.at} ${x.text}`).join('; ') || 'nothing written yet'}`,
       `What you remember about the owner: ${mem.map(m => m.text).join('; ') || 'nothing yet'}`,
-      `Your last messages: ${(state.sent ?? []).slice(-6).map(s => `[${s.date} ${s.kind}] ${s.text}`).join('\n') || 'none'}`].join('\n');
-    console.log(JSON.stringify({ ...now, prompt: prompt(now.kind, sunday, brief, why.out) }));
+      `Your last messages: ${(state.sent ?? []).slice(-8).map(s => `[${s.date} ${s.time} ${s.kind}] ${s.text}`).join('\n') || 'none'}`].join('\n');
+    console.log(JSON.stringify({ ...now, prompt: prompt(now.kind, week, brief, why.out, now.n) }));
     break;
   }
   case 'say': {
@@ -456,7 +499,7 @@ switch (cmd) {
     if (no) fail('Not sent: ' + no);
     const k = KINDS[kind], full = text.startsWith(k.icon) ? text : `${k.icon} ${text}`;
     // written down first: if sending fails after that, one message is lost, but none is ever sent twice
-    writeLocal('assistant.json', { ...state, sent: [...(state.sent ?? []), { date: now.date, time: k.send ?? now.time, kind, text: full, ...(typeof flags.yes === 'string' ? { yes: flags.yes } : {}) }].slice(-30) });
+    writeLocal('assistant.json', { ...state, sent: [...(state.sent ?? []), { date: now.date, time: k.send ?? now.time, kind, text: full, ...(typeof flags.yes === 'string' ? { yes: flags.yes } : {}) }].slice(-60) });
     await api('reminders', { method: 'POST', headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({ user_id: row.user_id, text: full, remind_at: (k.send ? kyivToDate(now.date, k.send) : new Date()).toISOString(), task_date: now.date }) });
     console.log(`Queued the ${kind} message.`);
@@ -501,5 +544,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event, move, skip, review, sent, memory, remember, forget, quiet, sick');
+    fail('Commands: today, day, week, advise, pending, add, repeats, stop, remind, done, why, habit, note, inbox, event, busy, voice, move, skip, review, sent, memory, remember, forget, quiet, sick');
 }

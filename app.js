@@ -742,6 +742,33 @@ function plannerMonth(d) {
     </div></div>`;
 }
 
+// Now / Next on top of Today: the one thing to do and the one after it, so nothing has to be kept in the head.
+// Calendar items have no length, so one counts as "now" for 90 minutes; an unticked one is gone after that, a task stays.
+function nowNext(d, time) {
+  const min = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), by = (a, b) => a.time.localeCompare(b.time);
+  const tasks = (state.days[d]?.tasks ?? []).filter(t => !t.done).map(t => ({ kind: 'task', id: t.id, title: t.title, time: t.remind || t.at }));
+  const timed = [...eventsOn(d).filter(e => e.time && !e.yearly && !evDone(d, e.id)).map(e => ({ kind: 'ev', id: e.id, title: e.title, time: e.time })), ...tasks.filter(t => t.time)].sort(by);
+  const past = timed.filter(x => x.time <= time), soon = timed.find(x => x.time > time);
+  const on = past.filter(x => min(time) - min(x.time) < 90).at(-1);
+  const list = [on, ...past.filter(x => x !== on && x.kind === 'task'), ...tasks.filter(t => !t.time)].filter(Boolean);
+  return { now: list[0], next: soon ?? list[1] };
+}
+function nowPair() {
+  const d = todayISO(), time = new Date().toTimeString().slice(0, 5), { now, next } = nowNext(d, time);
+  const some = state.days[d]?.tasks?.length || eventsOn(d).some(e => e.time);
+  const cell = (name, x, empty) => `<div class="now-cell${x ? '' : ' none'}"><span class="eyebrow">${name}${x?.time ? ` · ${esc(x.time)}` : ''}</span>
+      ${!x ? `<span>${empty}</span>` : name === 'Next' ? `<span class="now-title">${esc(x.title)}</span>` : `<label class="check${just((x.kind === 'task' ? 't' : 'e' + d) + x.id)}">
+        <input type="checkbox" data-act="toggle-${x.kind}" data-date="${d}" data-id="${x.id}"><span class="now-title">${esc(x.title)}</span></label>`}</div>`;
+  return cell('Now', now, next ? `Free until ${esc(next.time)}` : some ? 'Everything is done.' : 'Nothing planned yet. What comes first today?') + (next ? cell('Next', next) : '');
+}
+// Under it: what the owner is doing at the moment, a line with the time. It shows in the Schedule; nothing is counted.
+// The Telegram bot writes the same lines (`busy`). state.doing[date] = [{ id, at, text }]
+function nowCard() {
+  return `<section class="card t-now"><div class="now-pair">${nowPair()}</div>
+    <form class="now-doing" data-form="add-doing"><input type="text" name="title" placeholder="What are you doing right now?" aria-label="What are you doing right now?" autocomplete="off"><button class="btn">Save</button></form>
+  </section>`;
+}
+
 // The day in time order: calendar items and tasks that have a time (reminder or logged start), with a "now" line today.
 function scheduleCard(d) {
   const rows = shownOn(d).map(e => ({ time: e.time, html: `<div class="list-row">
@@ -753,6 +780,10 @@ function scheduleCard(d) {
         <span class="dot c-purple"></span>
         <span class="time">${esc(t.remind || t.at)}</span>
         <span class="grow${t.done ? ' muted strike' : ''}">${esc(t.title)}</span>
+      </div>` })), (state.doing?.[d] ?? []).map(x => ({ time: x.at, html: `<div class="list-row did">
+        <span class="time">${esc(x.at)}</span>
+        <span class="grow hand">${esc(x.text)}</span>
+        <button class="icon-btn danger" data-act="delete-doing" data-date="${d}" data-id="${x.id}" title="Delete" aria-label="Delete">${ICON.del}</button>
       </div>` }))).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const now = new Date().toTimeString().slice(0, 5), at = rows.findIndex(r => !r.time || r.time > now);
   if (d === todayISO() && rows.some(r => r.time)) rows.splice(at < 0 ? rows.length : at, 0, { html: `<div class="now-line"><span>${now}</span></div>` });
@@ -867,6 +898,7 @@ function renderToday() {
       <span class="hand">${todayQuote()}</span>
       <span class="hero-focus">${focus ? `Today's focus: <b>${esc(focus)}</b>` : note ? `From Claude: ${esc(note.length > 90 ? note.slice(0, 88) + '…' : note)}` : 'Yesterday\'s review'} ${ICON.next}</span>
     </a>
+    ${d === todayISO() ? nowCard() : ''}
     <div class="today-grid">
       <div class="stack">
         ${plannerCard(d)}
@@ -1676,6 +1708,7 @@ const actions = {
   },
   'rename-task'(el) { const { id } = el.dataset, d = ui.day; editText(id, 'title', () => findTask(d, id)); },
   'rename-sub'(el) { const { id, sub } = el.dataset, d = ui.day; editText(sub, 'title', () => findTask(d, id)?.subtasks.find(s => s.id === sub)); },
+  'delete-doing'(el) { const { date, id } = el.dataset; state.doing[date] = state.doing[date].filter(x => x.id !== id); commit(); },
   'inbox-to'(el) { inboxTo(el.dataset.id, el.dataset.to); },
   'inbox-menu'(el) {
     const id = el.dataset.id;
@@ -2462,6 +2495,10 @@ document.addEventListener('keydown', e => {
 // ---------- forms ----------
 const forms = {
   'add-task'(f) { const v = f.title.value.trim(); if (v) dayTasks(f.dataset.id ?? ui.day).push(newTask(v)); },
+  'add-doing'(f) {
+    const v = f.title.value.trim();
+    if (v) ((state.doing ??= {})[todayISO()] ??= []).push({ id: uid(), at: new Date().toTimeString().slice(0, 5), text: v });
+  },
   'add-sub'(f) {
     const v = f.title.value.trim();
     if (!v) return;
@@ -2714,7 +2751,11 @@ document.getElementById('import-file').addEventListener('change', async e => {
 });
 
 // Refresh the greeting once a minute (morning → afternoon etc.)
-setInterval(() => { renderTop(); rollDay(); }, 60000);
+setInterval(() => {
+  renderTop(); rollDay();
+  const pair = document.querySelector('.now-pair');
+  if (pair && !pair.contains(document.activeElement)) pair.innerHTML = nowPair();
+}, 60000);
 addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
 document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active
