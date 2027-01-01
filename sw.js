@@ -1,5 +1,5 @@
 // Network first, so updates show at once. Offline, or when the network is too slow to answer, the saved copy opens.
-const CACHE = 'dashboard-v10';
+const CACHE = 'dashboard-v11';
 const WAIT = 2500; // ms
 const SHELL = ['./', 'index.html', 'style.css', 'designs.css', 'designs.js', 'app.js', 'store.js', 'config.js', 'sync.js', 'vendor/supabase.js', 'manifest.json', 'icons/icon-192.png'];
 
