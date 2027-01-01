@@ -1092,7 +1092,7 @@ button:not(.tab):active { scale: .96; }
 /* Calendar: the days that are over are grey, with a pencil line through them (drawLived) */
 .cal-card {
   .cal-grid { position: relative; } .cal-day { position: relative; } .cal-day > * { position: relative; z-index: 1; } .cal-day.empty { background: none; }
-  .past { --grey: color-mix(in srgb, #85888f 16%, var(--card)); } [data-theme="dark"] & .past { --grey: color-mix(in srgb, #8b8b92 24%, var(--card)); }
+  .past { --grey: color-mix(in srgb, #85888f 10%, var(--card)); } [data-theme="dark"] & .past { --grey: color-mix(in srgb, #8b8b92 13%, var(--card)); }
   .past:not(.has-photo) { background: var(--grey); } .past.selected:not(.has-photo) { background: color-mix(in srgb, #85888f 22%, var(--grey)); }
   .past:not(.has-photo) .num { color: var(--muted); } .past:not(.has-photo) .cal-ev { background: color-mix(in srgb, #85888f 12%, var(--grey)); color: color-mix(in srgb, var(--text) 72%, var(--grey)); } .past .cal-more { opacity: .7; }
   .drawing .past:not(.has-photo), .drawing .past:not(.has-photo) .num, .drawing .past :is(.cal-ev, .cal-more) { animation: greyed .5s calc(var(--d) + var(--ago)) ease-out backwards; }
