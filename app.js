@@ -166,7 +166,7 @@ const sameAs = el => '#page ' + el.tagName + Object.entries(el.dataset).map(([k,
 // What the page shows. The same view redrawn = rows slide to their new places; another day or month = the changed parts fade in.
 const viewKey = () => [[ui.tab, ui.view, ui.by, ui.page].join(), [ui.view === 'week' ? mondayOf(ui.day) : ui.view === 'month' ? ui.day.slice(0, 7) : ui.day, ui.habitDay, ui.reviewDay, ui.calMonth, ui.calDay, ui.year ?? todayISO().slice(0, 4)].join()];
 const ROWS = '.card, .goal, .task, .subtasks li, .habits > .row, .inbox-item, .note-item, .list-row, .pl-note, .pl-task, .board figure';
-const PARTS = '.card > *:not(.pl-head, .pl-bar, .cal-head, .yr-head, .journal-head, .card-head, .week, .bar), .pl-bar b, .cal-title, .yr-head b';
+const PARTS = '.card > *:not(.cal-head, .yr-head, .journal-head, .card-head, .week, .bar), .pl-week, .pl-title, .cal-title, .yr-head b';
 // Every row of the page with a name that survives a redraw, and where it is now.
 function rowsOf(page) {
   const out = new Map(), nth = {};
@@ -671,54 +671,51 @@ function taskRow(t, d) {
     </form>` : ''}
   </div>`;
 }
-// The Planner's week (drag between days) and month. Its day is the line on Today, lineCard().
+// The week (drag between days) and the month lie on the page like the day does (lineCard): a name to step through, no frame.
 function plannerCard(d) {
-  const v = ui.view, mon = mondayOf(d), name = v === 'day' ? fmt(d) : v === 'week' ? `${short(mon)} – ${short(addDays(mon, 6))}` : fmt(d, { month: 'long', year: 'numeric' });
-  const now = v === 'month' ? d.slice(0, 7) === todayISO().slice(0, 7) : v === 'week' ? mon === mondayOf(todayISO()) : d === todayISO();
-  return `<section class="card t-tasks planner">
-    <div class="pl-head"><h2 class="pl-title">Planner</h2>${sketch('planner')}
-      <div class="seg" role="group" aria-label="Planner view">${['day', 'week', 'month'].map(k => `<button data-act="pl-view" data-v="${k}" aria-pressed="${k === v}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
-    <div class="pl-bar">
+  const v = ui.view, mon = mondayOf(d), t = todayISO(), name = v === 'week' ? `${short(mon)} – ${short(addDays(mon, 6))}` : fmt(d, { month: 'long', year: 'numeric' });
+  const now = v === 'month' ? d.slice(0, 7) === t.slice(0, 7) : mon === mondayOf(t);
+  return `<section class="t-tasks planner">
+    <div class="pl-head">
       <button class="icon-btn" data-act="day" data-step="-1" title="Previous ${v}" aria-label="Previous ${v}">${ICON.prev}</button>
-      <button class="icon-btn" data-act="day" data-step="1" title="Next ${v}" aria-label="Next ${v}">${ICON.next}</button>
-      <b>${name}</b>${datePicker({ value: d, act: 'day-pick', clear: false, icon: true, right: true })}
-      ${now ? '' : '<button class="btn ghost" data-act="day" data-step="0">Today</button>'}
+      <h2 class="pl-title">${name}</h2>
+      <button class="icon-btn" data-act="day" data-step="1" title="Next ${v}" aria-label="Next ${v}">${ICON.next}</button>${sketch('planner')}
+      <div class="dl-more">${now ? '' : `<button class="link" data-act="day" data-step="0">This ${v}</button>`}<button class="link" data-act="pl-view" data-v="day">Day</button><button class="link" data-act="pl-view" data-v="${v === 'week' ? 'month' : 'week'}">${v === 'week' ? 'Month' : 'Week'}</button></div>
     </div>
     ${v === 'week' ? plannerWeek(d) : plannerMonth(d)}
   </section>`;
 }
 function plannerWeek(d) {
   const inbox = state.inbox ?? [], today = todayISO();
-  return `<div class="pl-tray" data-drop="inbox">
-      ${inbox.slice(0, 8).map(n => `<button class="pl-note" data-act="go" data-to="inbox" data-drag="inbox" data-id="${n.id}" title="Drag it to a day">${esc(n.text)}</button>`).join('')}
-      ${inbox.length > 8 ? `<a class="link" href="#inbox">All ${inbox.length} in Inbox</a>` : ''}
-      <form data-form="add-inbox"><input type="text" name="title" placeholder="Thought for later" aria-label="Thought for later" autocomplete="off"></form>
-    </div>
-    <div class="pl-week">${weekDays(d).map(x => `<section class="pl-col${x === today ? ' now' : ''}${x < today ? ' past' : ''}" data-drop="day" data-date="${x}">
-      <button class="pl-day" data-act="pl-open" data-date="${x}" title="Open ${fmt(x)}">${fmt(x, { weekday: 'short' })}<b>${x === today ? handCircle() : ''}${parse(x).getDate()}</b></button>
+  return `<div class="pl-week">${weekDays(d).map(x => `<section class="pl-col${x === today ? ' now' : ''}${x < today ? ' past' : ''}" data-drop="day" data-date="${x}">
+      <button class="pl-day" data-act="pl-open" data-date="${x}" title="Open ${fmt(x)}">${fmt(x, { weekday: 'short' })}<b>${x === today ? handCircle() : ''}${parse(x).getDate()}</b><i class="dl-dot"></i></button>
       ${shownOn(x).map(e => `<a class="pl-ev ${evColor(e)}${evDone(x, e.id) ? ' done' : ''}" href="#calendar" data-act="cal-pick" data-date="${x}" draggable="false">${e.time ? `<time>${esc(e.time)}</time>` : ''}<span>${esc(e.title)}</span></a>`).join('')}
       ${dayTasks(x).map(t => taskRow(t, x)).join('')}
       ${ui.addTo === x ? `<form data-form="add-task" data-id="${x}"><input type="text" name="title" placeholder="Task, then Enter" aria-label="New task for ${fmt(x)}" autocomplete="off"></form>`
         : `<button class="pl-add" data-act="pl-add" data-date="${x}" title="Add a task" aria-label="Add a task to ${fmt(x)}">${ICON.plus}</button>`}
-    </section>`).join('')}</div>`;
+    </section>`).join('')}<svg class="wl" aria-hidden="true"><path/><path class="ink"/><circle r="5.5"/></svg></div>
+    <div class="pl-tray" data-drop="inbox"><span class="hand muted">Not planned yet</span>
+      ${inbox.slice(0, 8).map(n => `<button class="pl-note" data-act="go" data-to="inbox" data-drag="inbox" data-id="${n.id}" title="Drag it to a day">${esc(n.text)}</button>`).join('')}
+      ${inbox.length > 8 ? `<a class="link" href="#inbox">All ${inbox.length} in Inbox</a>` : ''}
+      <form data-form="add-inbox"><input type="text" name="title" placeholder="Thought for later" aria-label="Thought for later" autocomplete="off"></form>
+    </div>`;
 }
 function plannerMonth(d) {
   const m = d.slice(0, 7), last = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), today = todayISO();
   const cells = [...Array(dow(m + '-01')).fill(null), ...Array.from({ length: last }, (_, i) => `${m}-${pad(i + 1)}`)];
   while (cells.length % 7) cells.push(null);
-  return `<div class="cal-card pl-month"><div class="cal-grid">
+  return `<div class="card cal-card pl-month"><div class="cal-grid">
       ${WD.map(w => `<div class="cal-dow">${w}</div>`).join('')}
       ${cells.map((x, i) => {
         if (!x) return '<span class="cal-day empty"></span>';
         // repeating tasks of days not opened yet are only shown here, they become real when their week comes
         const soon = x < today ? [] : (state.repeats ?? []).filter(r => repeatOn(r, x) && !state.days[x]?.repeated?.includes(r.id));
-        const ev = shownOn(x), tasks = state.days[x]?.tasks ?? [];
-        return `<button class="${['cal-day', x === today && 'today', x < today && 'past', i % 7 > 4 && 'weekend'].filter(Boolean).join(' ')}" data-act="pl-open" data-date="${x}" data-drop="day" aria-label="${fmt(x)}, ${ev.length + tasks.length + soon.length} planned">
-          <span class="num">${x === today ? handCircle() : ''}${parse(x).getDate()}</span>
-          ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(x, e.id) ? ' done' : ''}">${esc(e.title)}</span>`).join('')}
-          ${tasks.map(t => `<span class="cal-ev c-purple pl-task${t.done ? ' done' : ''}" data-drag="task" data-id="${t.id}" data-from="${x}">${esc(t.title)}</span>`).join('')}
-          ${soon.map(r => `<span class="cal-ev c-purple pl-task">${esc(r.title)}</span>`).join('')}
-          <span class="cal-dots">${[...ev.map(evColor), ...[...tasks, ...soon].map(() => 'c-purple')].slice(0, 4).map(c => `<span class="dot ${c}"></span>`).join('')}</span>
+        const plans = [...shownOn(x).map(e => [`${evColor(e)}${evDone(x, e.id) ? ' done' : ''}`, '', e.title]),
+          ...(state.days[x]?.tasks ?? []).map(t => [`c-purple pl-task${t.done ? ' done' : ''}`, ` data-drag="task" data-id="${t.id}" data-from="${x}"`, t.title]), ...soon.map(r => ['c-purple pl-task', '', r.title])];
+        return `<button class="${['cal-day', x === today && 'today', x < today && 'past', i % 7 > 4 && 'weekend'].filter(Boolean).join(' ')}" data-act="pl-open" data-date="${x}" data-drop="day" aria-label="${fmt(x)}, ${plans.length} planned">
+          <span class="num">${parse(x).getDate()}</span>
+          ${plans.map(([cls, drag, title], k) => `<span class="cal-ev ${cls}${k > 2 ? ' extra' : ''}"${drag}>${esc(title)}</span>`).join('')}
+          ${plans.length > 3 ? `<span class="cal-more">+${plans.length - 3}</span>` : ''}
         </button>`;
       }).join('')}
     </div></div>`;
@@ -778,36 +775,54 @@ function comingUp(d) {
 }
 // One wobbly line from the first thing to the last, inked up to now. Measured from the page, so it is drawn after every redraw.
 function drawLine() {
-  const box = document.querySelector('.dl'), sky = document.querySelector('.sky'), strip = document.querySelector('.strip');
+  const box = document.querySelector('.dl'), sky = document.querySelector('.sky'), strip = document.querySelector('.strip, .pl-head');
   if (sky) sky.style.height = strip ? strip.getBoundingClientRect().top + scrollY - 4 + 'px' : ''; // the hills end where the day begins
   if (!box) return;
   const top = box.getBoundingClientRect().top, mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 - top; };
   const ys = [...box.querySelectorAll('.task-head .check > input, .ev-check > input, .dl-dot')].map(mid), nowEl = box.querySelector('.dl-now time');
-  const x = 15, [line, ink, tip] = box.querySelector('svg').children, first = ys[0] ?? 40, last = ys.at(-1) ?? 40;
+  const x = 15, first = ys[0] ?? 40, last = ys.at(-1) ?? 40;
   let p = `M${x + 15} ${first - 40}C${x + 2} ${first - 54} ${x - 13} ${first - 42} ${x - 6} ${first - 32}S${x + 12} ${first - 36} ${x + 3} ${first - 42}S${x} ${first - 18} ${x} ${first}`;
   ys.slice(1).forEach((b, i) => { const a = ys[i], k = i % 2 ? -5 : 5; p += `C${x + k} ${a + (b - a) * .35} ${x - k} ${a + (b - a) * .65} ${x} ${b}`; });
   if (nowEl && mid(nowEl) > last) p += `C${x + 4} ${last + 12} ${x - 4} ${mid(nowEl) - 12} ${x} ${mid(nowEl)}`;
   p += 'c0 13 4 19 13 19';
+  const to = nowEl ? mid(nowEl) : ui.day < todayISO() ? Infinity : -1;
+  inkTo(box.querySelector('svg'), p, 'y', to, to < 0 ? 46 : 60, !!nowEl);
+}
+// The line `p` in grey, and in ink from `n` on as far as it reaches `to` along `axis`; a dot sits there. It draws itself when the page opens.
+function inkTo(svg, p, axis, to, n, dot) {
+  const [line, ink, tip] = svg.children;
   line.setAttribute('d', p); ink.setAttribute('d', p);
-  const len = ink.getTotalLength(), to = nowEl ? mid(nowEl) : ui.day < todayISO() ? Infinity : -1;
-  let n = to < 0 ? 46 : 60;
-  if (to > 0) while (n < len && ink.getPointAtLength(n).y < to) n += 2;
+  const len = ink.getTotalLength();
+  while (n < len && ink.getPointAtLength(n)[axis] < to) n += 2;
   const at = ink.getPointAtLength(n);
-  tip.style.display = nowEl ? '' : 'none';
+  tip.style.display = dot ? '' : 'none';
   tip.setAttribute('cx', at.x); tip.setAttribute('cy', at.y);
   ink.style.strokeDasharray = `${n} ${len}`;
   if (!document.getElementById('page').matches('.enter')) return;
   move(ink, { strokeDasharray: [`0 ${len}`, `${n} ${len}`] }, 1500);
   move(tip, { opacity: [0, 0, 1], offset: [0, .8, 1] }, 1500);
 }
+// The week on the same line: along the seven days on a computer, down from today on a phone (there the days behind go below it).
+function drawWeek() {
+  const box = document.querySelector('.pl-week');
+  if (!box) return;
+  const b = box.getBoundingClientRect(), down = innerWidth <= 760, today = todayISO(), cols = [...box.querySelectorAll('.pl-col')], ahead = cols.filter(c => !c.matches('.past'));
+  const at = (down && ahead.length ? ahead : cols).map(c => { const r = c.querySelector('.dl-dot').getBoundingClientRect(), q = [r.left + r.width / 2 - b.left + box.scrollLeft, r.top + r.height / 2 - b.top]; return { day: c.dataset.date, a: q[+down], c: q[+!down] }; });
+  const pt = (a, c) => down ? `${c} ${a}` : `${a} ${c}`, c = at[0].c, first = at[0].a, end = down ? ahead.length && ahead.length < 7 ? box.querySelector('.past').offsetTop - 26 : box.scrollHeight - 8 : box.scrollWidth - 4;
+  let p = `M${pt(Math.max(3, first - 34), c - 3)}C${pt(first - 22, c + 6)} ${pt(first - 12, c - 2)} ${pt(first, c)}`;
+  at.slice(1).forEach((x, i) => { const a = at[i].a, l = x.a - a, k = i % 2 ? -7 : 7; p += `C${pt(a + l * .35, c + k)} ${pt(a + l * .65, c - k)} ${pt(x.a, c)}`; });
+  p += `C${pt(at.at(-1).a + 20, c + 5)} ${pt(end - 14, c - 5)} ${pt(end, c)}`;
+  const now = at.find(x => x.day === today);
+  inkTo(box.querySelector('.wl'), p, down ? 'y' : 'x', now ? now.a : at[0].day < today ? Infinity : -1, 0, !!now);
+}
 
 // Calendar: a pencil line wanders through the days that are over, row after row, in uneven waves with a loop where nobody expects it (a tangle was too much for the owner, even waves were too tidy); the days it has
 // passed turn grey, then today is scribbled round. The owner drew this by hand on 2027-01-01. It plays when Plan or another month opens.
 let lived = {};
 function drawLived() {
-  const grid = document.querySelector('.cal-card:not(.pl-month) .cal-grid');
+  const grid = document.querySelector('.cal-card .cal-grid');
   if (!grid) return void (lived = {});
-  const key = ui.calMonth + todayISO();
+  const month = grid.querySelector('.cal-day:not(.empty)').dataset.date.slice(0, 7), key = month + todayISO();
   if (lived.key !== key) lived = { key, at: performance.now() };
   grid.querySelector('.lived')?.remove();
   const small = innerWidth <= 760, rows = new Map(), paths = [];
@@ -828,8 +843,8 @@ function drawLived() {
   for (const d of grid.querySelectorAll('.cal-day:not(.empty)')) (rows.get(d.offsetTop) ?? rows.set(d.offsetTop, []).get(d.offsetTop)).push(d);
   const speed = small ? 1.05 : 2;
   for (const [top, days] of rows) {
-    seed = (+ui.calMonth.replace('-', '') * 31 + days[0].dataset.date.slice(-2) * 977) % 99991 + 1; rnd(0, 1);
-    const w = days[0].offsetWidth, r = Math.min(w, 84), y0 = top + 25, y1 = top + Math.min(days[0].offsetHeight - 7, small ? 96 : 122);
+    seed = (+month.replace('-', '') * 31 + days[0].dataset.date.slice(-2) * 977) % 99991 + 1; rnd(0, 1);
+    const w = days[0].offsetWidth, r = Math.min(w, 84), num = days[0].querySelector('.num'), y0 = top + num.offsetTop + num.offsetHeight + 1, y1 = y0 + (small ? 21 : 36); // under the numbers and above the plans, so nothing cuts the line
     const from = days[0].offsetLeft + 8, n = days.length, raw = [];
     // a wave whose length and height keep changing; where the pencil also leans sideways enough (lean), the wave closes into a loop, up or down
     const swing = (...of) => { const all = of.map(([f, size]) => [f * rnd(.85, 1.15) * 2 * Math.PI, size, rnd(0, 7)]); return u => all.reduce((s, [f, size, at]) => s + size * Math.sin(f * u + at), 0); };
@@ -1501,7 +1516,7 @@ function render() {
   }
   const yr = document.querySelector('.yr .now');
   if (yr) yr.closest('.yr-scroll').scrollLeft = yr.offsetLeft - 200;
-  drawLine(); drawLived();
+  drawLine(); drawWeek(); drawLived();
   settle();
   runAnims();
   ui.just = null;
@@ -1539,7 +1554,7 @@ function route() {
     render();
     const page = document.getElementById('page'), sec = document.getElementById('sec-' + hash);
     document.body.classList.remove('leaving');
-    page.classList.add('enter'); drawLine(); // now the line draws itself
+    page.classList.add('enter'); drawLine(); drawWeek(); // now the line draws itself
     clearTimeout(enterTimer);
     enterTimer = setTimeout(() => page.classList.remove('enter'), 1500); // only animate on tab switch, not on every click
     if (sec) sec.scrollIntoView(); else window.scrollTo(0, 0);
@@ -2426,7 +2441,6 @@ document.addEventListener('change', e => {
   }
   if (act === 'inbox-date') return inboxTo(e.target.dataset.id, e.target.value);
   if (act === 'task-date') { closeHabitMenu(); return moveTask(e.target.dataset.id, e.target.value); }
-  if (act === 'day-pick') { ui.day = e.target.value; render(); }
   if (act === 'rday-pick') { ui.reviewDay = e.target.value; render(); }
 });
 
@@ -2774,8 +2788,8 @@ setInterval(() => {
   renderTop(); rollDay();
   if (ui.tab === 'today' && document.querySelector('.dl-now') && !document.querySelector('.habit-menu, dialog[open]') && !drag && !press) renderKeep(); // the "now" point moves on
 }, 60000);
-addEventListener('resize', () => { drawLine(); drawLived(); });
-document.fonts?.ready.then(() => { drawLine(); drawLived(); });
+addEventListener('resize', () => { drawLine(); drawWeek(); drawLived(); });
+document.fonts?.ready.then(() => { drawLine(); drawWeek(); drawLived(); });
 addEventListener('focus', rollDay);
 window.addEventListener('hashchange', route);
 document.addEventListener('touchstart', () => {}, { passive: true }); // without a touch listener iPhones ignore :active

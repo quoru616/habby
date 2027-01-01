@@ -84,7 +84,7 @@ html[data-look="sky"][data-theme="dark"] :is(.pill, .habit) { background: color-
 [data-look="sky"] body { position: relative; }
 .sky { position: absolute; z-index: -1; inset: 0 0 auto 0; height: 430px; overflow: hidden; background: linear-gradient(var(--top), var(--low)); transition: background .6s; }
 .sun { position: absolute; left: var(--sun-x); top: var(--sun-y); width: 84px; height: 84px; margin: -10px -42px; border-radius: 50%; background: var(--sun); transition: left 1.2s var(--ease), top 1.2s var(--ease), background .6s; }
-.hills { position: absolute; inset: auto 0 0 0; width: 100%; height: 48%; stroke: none; }
+.hills { position: absolute; inset: auto 0 -1px 0; width: 100%; height: 48%; stroke: none; }
 .hills .far { fill: var(--far); } .hills .mid { fill: var(--mid); } .hills .near { fill: var(--near); } .hills .ground { fill: var(--bg); }
 .hills .pen { fill: none; stroke: var(--pen); stroke-width: 2.4; opacity: .85; }
 .stars-svg { position: absolute; inset: 0; width: 100%; height: 62%; stroke: none; fill: #fff; opacity: 0; transition: opacity .6s; }
@@ -104,11 +104,14 @@ html[data-look="sky"][data-theme="dark"] :is(.pill, .habit) { background: color-
 }
 @media (prefers-reduced-motion: reduce) { .sun, .sky { transition: none !important; } }
 
-[data-design="bloom"] .pl-bar b { font-size: 15px; }
+[data-design="bloom"] h2.pl-title { font-size: 20px; } [data-design="bloom"] .pl-day b { font-size: 22px; }
+@media (max-width: 760px) { [data-design="bloom"] h2.pl-title { font-size: 17px; } [data-design="bloom"] body[data-tab="today"] .greeting { font-size: 16.5px; } [data-design="bloom"] body:not([data-tab="today"]) .greeting { font-size: 21px; } }
 /* the drawings beside page names take the colour of the name */
 [data-look="sky"] #top-sketch { color: #fff; } [data-look="sky"] #top-sketch { color: var(--on); }
 
-[data-look="sky"] :is(.jr-tools, .board-add) .btn.ghost { background: var(--card); color: var(--text); }
+[data-look="sky"] :is(.jr-tools, .board-add) .btn.ghost, [data-look="sky"] .lists-add + .chips .chip { background: var(--card); color: var(--text); }
+/* on the hills a bare line of text cannot be read */
+[data-look="sky"] .dl-claude { width: fit-content; padding: 10px 16px; border-radius: 14px; background: var(--card); color: var(--text); }
 
 /* ---- the palette button's menu ---- */
 .look { justify-content: flex-start; }
