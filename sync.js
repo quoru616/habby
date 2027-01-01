@@ -4,7 +4,9 @@ const Sync = {
   DIRTY: 'dashboard-dirty',     // set when this device has changes the cloud has not seen
   SEEN: 'dashboard-cloud-seen', // updated_at of the cloud copy this device last matched
   BASE: 'dashboard-cloud-base', // that cloud copy itself, for merging
+  COUNT: 'dashboard-cloud-count', // how many things it held
   client: null, user: null, timer: null, busy: false, again: false, triedBase: false,
+  replacing: false, // a backup was restored on purpose: this time the cloud may shrink
 
   async init() {
     const btn = document.getElementById('sync-btn');
@@ -12,11 +14,14 @@ const Sync = {
     try {
       await new Promise((ok, fail) => {
         const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+        s.src = 'vendor/supabase.js'; // our own copy: no other server has to answer for sync to work
         s.onload = ok; s.onerror = fail; document.head.append(s);
       });
     } catch { return this.status('Offline: changes are kept on this device', true); }
-    this.client = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey);
+    this.client = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
+      // a request that hangs on a weak network ends after a minute, else sync would wait for it forever
+      global: { fetch: (url, o = {}) => fetch(url, { ...o, signal: o.signal ?? AbortSignal.timeout?.(60e3) }) },
+    });
     const { data } = await this.client.auth.getSession();
     this.user = data.session?.user || null;
     this.client.auth.onAuthStateChange((event, session) => {
@@ -47,6 +52,7 @@ const Sync = {
   base() { try { return JSON.parse(localStorage.getItem(this.BASE)); } catch { return null; } },
   setBase(data, updated_at) {
     localStorage.setItem(this.SEEN, updated_at);
+    localStorage.setItem(this.COUNT, Store.count(data));
     // shortcut: a second full copy in localStorage; if the browser refuses (photos fill it), merging falls back to asking.
     try { localStorage.setItem(this.BASE, JSON.stringify(data)); } catch { localStorage.removeItem(this.BASE); }
   },
@@ -92,10 +98,18 @@ const Sync = {
         if (cloudChanged) {
           const base = this.base();
           if (base) next = Store.merge(base, local, row.data);
-          else if (confirm('This device and the cloud both have changes.\n\nOK: use the cloud version\nCancel: keep this device\'s version')) {
-            applyRemote(row.data); this.setBase(row.data, row.updated_at); localStorage.removeItem(this.DIRTY);
-            return this.status('Synced');
-          }
+          // No common copy: keep everything both sides have. Where they differ a new device gives way to the cloud.
+          // shortcut: something deleted here just before can come back; better than losing something.
+          else next = localStorage.getItem(this.SEEN) ? Store.merge({}, local, row.data) : Store.merge({}, row.data, local);
+        }
+        // More than half of everything is missing here: that is a fault, not an edit. Put it back instead of erasing the cloud.
+        const had = +localStorage.getItem(this.COUNT) || Store.count(this.base());
+        if (!this.replacing && had >= 20 && Store.count(next) < had / 2) {
+          if (!row.data) ({ data: row, error } = await read('data, updated_at'));
+          if (error) return this.status('Not synced: ' + error.message, true);
+          if (!row) continue;
+          next = Store.merge({}, next, row.data);
+          toast('A lot was missing on this device, so Habby brought it back from the cloud.', 8000);
         }
         this.status('Saving…');
         // Only replaces the cloud copy we just read; if someone saved in between, read again and merge.
@@ -116,6 +130,7 @@ const Sync = {
   },
 
   done(data, updated_at, mark) {
+    this.replacing = false;
     this.setBase(data, updated_at);
     // A change made while saving keeps its flag and goes up next time.
     if (localStorage.getItem(this.DIRTY) === mark) localStorage.removeItem(this.DIRTY);
