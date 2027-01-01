@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const src = fs.readFileSync(new URL('app.js', import.meta.url), 'utf8');
-const code = src.slice(src.indexOf('function nowNext'), src.indexOf('function nowPair')) + 'return nowNext(D, time);';
+const code = src.slice(src.indexOf('function nowNext'), src.indexOf('// The day on one hand-drawn line')) + 'return nowNext(D, time);';
 const D = '2027-01-04', evDone = (d, id) => id === 'ticked';
 const at = (time, tasks = [], events = []) => {
   const { now, next } = new Function('D', 'time', 'state', 'eventsOn', 'evDone', code)(D, time, { days: { [D]: { tasks } } }, () => events, evDone);

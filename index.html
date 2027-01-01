@@ -14,15 +14,16 @@
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1f1e1c" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Atkinson+Hyperlegible+Next:wght@400;500;600&family=Caveat:wght@500;600&family=Patrick+Hand&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=Young+Serif&display=swap">
+  <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Atkinson+Hyperlegible+Next:wght@400;500;600&family=Caveat:wght@500;600&family=Patrick+Hand&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="designs.css">
   <script>
     // Set the theme before the page draws, so it does not flash.
-    const look = localStorage.getItem('habby-design') || 'paper', hour = new Date().getHours();
+    const saved = localStorage.getItem('habby-design') || 'paper', hour = new Date().getHours();
+    const look = { ink: 'sky', blue: 'sky', scribble: 'paper' }[saved] ?? saved; // three looks left on 2027-01-01: who had one opens its nearest neighbour
     document.documentElement.dataset.look = look;
-    document.documentElement.dataset.design = look === 'sky' || look === 'ink' ? 'paper' : look; // these two sit on Paper
-    document.documentElement.dataset.theme = look === 'ink' ? 'dark' : look === 'sky' ? (hour < 5 || hour >= 17 ? 'dark' : 'light') :
+    document.documentElement.dataset.design = look === 'sky' ? 'paper' : look; // Sky sits on Paper
+    document.documentElement.dataset.theme = look === 'sky' ? (hour < 5 || hour >= 17 ? 'dark' : 'light') :
       localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   </script>
 </head>
@@ -56,6 +57,7 @@
       </button>
     </nav>
   </aside>
+
 
   <div class="content">
     <header class="top">
@@ -132,6 +134,7 @@
       </div>
     </form>
   </dialog>
+  <dialog id="add-dialog" class="sync-dialog" aria-label="Add something"></dialog>
   <dialog id="sick-dialog" class="sync-dialog" aria-labelledby="sick-title"></dialog>
   <dialog id="search-dialog" class="sync-dialog search-dialog">
     <form class="card">
