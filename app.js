@@ -820,6 +820,14 @@ function goalTag(g) {
   return `<span class="tag ${left <= 14 ? 'c-orange' : 'c-purple'}">${left} days left</span>`;
 }
 
+function goalsMiniCard() {
+  const active = state.goals.filter(g => !g.done).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+  return `<section class="card t-goals">
+    ${cardHead('Goals', `<a class="link" href="#goals">All goals ${ICON.arrow}</a>`)}
+    ${active.length ? active.slice(0, 3).map(g => `<a class="goal-mini" href="#goals"><span class="row"><span class="grow">${esc(g.title)}</span><span class="muted small">${goalNext(g)}</span></span>${goalRoad(g)}</a>`).join('') : '<div class="empty">No goals yet. <a href="#goals">Add your first goal</a>.</div>'}
+  </section>`;
+}
+
 function habitsMiniCard(d) {
   const list = habitsOn(d), done = list.filter(h => habitDone(d, h.id)).length;
   const streaks = streakBadges();
@@ -880,6 +888,7 @@ function renderToday() {
       <div class="stack">
         ${habitsMiniCard(d)}
         ${notesCard()}
+        ${goalsMiniCard()}
       </div>
     </div>`;
 }
