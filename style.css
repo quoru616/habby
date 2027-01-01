@@ -1068,15 +1068,17 @@ button:not(.tab):active { scale: .96; }
 .gmonths, .gbody { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; } .gmonths { grid-column: 2; font-size: 12px; color: var(--muted); } .gmonths span { white-space: nowrap; }
 .gcol { display: grid; gap: 4px; } .gbody .gcell { width: 100%; height: auto; aspect-ratio: 1; border-radius: 26%; }
 .gdays { display: grid; grid-template-rows: repeat(7, 1fr); gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
-/* a new habit: an empty row waiting in the colour it will get; its days open while you write */
 .habit-note { margin: 10px 0 0; }
-.habit-add { margin-top: 10px; padding: 7px 8px 7px 18px; border-radius: 14px; border: 1.5px dashed color-mix(in srgb, var(--hc) 60%, var(--line)); transition: background .3s, border-color .3s; }
-.habit-add:focus-within, .habit-add:has(input:not(:placeholder-shown)) { border-style: solid; background: color-mix(in srgb, var(--hc) 12%, var(--card)); }
-.habit-add .row input[type="text"] { border: 0; background: none; padding: 8px 0; font-size: 16px; }
-.ha-go { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--hc) 24%, var(--card)); color: color-mix(in srgb, var(--hc) 60%, var(--text)); } .habit-add:has(input:not(:placeholder-shown)) .ha-go { background: var(--hc); color: #fff; }
-.ha-days { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .35s var(--ease), visibility .35s; } .ha-days > div { overflow: hidden; display: flex; gap: 5px; }
-.habit-add:focus-within .ha-days, .habit-add:has(input:not(:placeholder-shown)) .ha-days { grid-template-rows: 1fr; visibility: visible; }
-.ha-days button { flex: 1; max-width: 46px; min-height: 36px; margin: 6px 0 5px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); font-size: 13px; cursor: pointer; } .ha-days button[aria-pressed="true"] { background: color-mix(in srgb, var(--hc) 34%, var(--card)); color: var(--text); }
+/* a new habit: written by hand on a line, which takes the colour the habit will get; its days open while you write */
+.habit-add { --ink: color-mix(in srgb, var(--hc) 55%, var(--text)); margin-top: 8px; color: var(--ink); }
+.habit-add .row { gap: 12px; min-height: 50px; padding: 6px 4px 2px 6px; }
+.habit-add .row input[type="text"] { border: 0; border-radius: 0; background: none; padding: 0; font-size: 25px; line-height: 1.25; color: inherit; } .habit-add input::placeholder { color: var(--muted); opacity: .85; }
+.ha-pen { display: grid; color: var(--muted); pointer-events: none; transition: rotate .35s var(--ease), color .3s; } .ha-pen svg { width: 20px; height: 20px; }
+.ha-go { border: 0; background: none; padding: 10px 4px; color: inherit; font-weight: 600; font-size: 15px; cursor: pointer; visibility: hidden; opacity: 0; transition: opacity .2s; } .habit-add:has(input:not(:placeholder-shown)) .ha-go { visibility: visible; opacity: 1; }
+.ha-line { display: block; width: 100%; height: 8px; overflow: visible; color: color-mix(in srgb, var(--muted) 45%, var(--line)); stroke-width: 1.8; } .ha-line .ink { stroke: var(--hc); stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .7s var(--ease), opacity .2s; }
+.ha-days { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .38s var(--ease), visibility .38s; } .ha-days > div { overflow: hidden; display: flex; gap: 4px; max-width: 480px; }
+.ha-days button { flex: 1; min-width: 0; min-height: 44px; padding: 6px 0 4px; border: 0; background: none; color: var(--muted); font: 400 20px/1 var(--hand); cursor: pointer; } .ha-days button[aria-pressed="true"] { color: inherit; text-decoration: underline wavy 1.4px; text-underline-offset: 6px; }
+.habit-add:is(:focus-within, :has(input:not(:placeholder-shown))) { .ha-days { grid-template-rows: 1fr; visibility: visible; } .ha-line .ink { stroke-dashoffset: 0; opacity: 1; } .ha-pen { rotate: -14deg; color: inherit; } }
 
 /* Inbox: the same cards, smaller, side by side */
 .inbox { max-width: none; } .inbox > .notes-add { max-width: 760px; }
@@ -1092,14 +1094,16 @@ button:not(.tab):active { scale: .96; }
 .note-list button { display: block; width: 100%; border: 0; background: none; padding: 11px 0; text-align: left; cursor: pointer; font-size: 23px; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
 
 /* Calendar: the days that are over have a line drawn through them */
-.lived { position: absolute; left: 0; top: 33px; width: 100%; height: 11px; overflow: visible; color: var(--accent); stroke-width: 2.2; pointer-events: none; }
-.lived.half { clip-path: inset(-4px 50% -4px 0); }
+.lived { position: absolute; left: 0; top: 18px; width: 100%; height: 8px; overflow: visible; color: color-mix(in srgb, var(--accent) 75%, var(--card)); stroke-width: 2; pointer-events: none; }
+.cal-card:not(.pl-month) .num { position: relative; z-index: 1; } .cal-card:not(.pl-month) .past .num { padding-inline: 7px; margin-left: -3px; } .cal-card:not(.pl-month) .past:not(.has-photo) .num { background: var(--card); } .cal-card .selected.past:not(.has-photo) .num { background: var(--accent-soft); }
+.lived.half { clip-path: inset(-4px calc(100% - 5px) -4px 0); }
 .cal-card:not(.pl-month) .cal-day { padding-bottom: 8px; gap: 4px; } .cal-card:not(.pl-month) .num { margin-bottom: 10px; }
 .enter .lived { animation: lived .28s calc(var(--i) * 45ms + .1s) linear backwards; } @keyframes lived { from { clip-path: inset(-4px 100% -4px 0); } }
 .cal-card .cal-ev { flex: none; border: 0; padding: 1px 7px 2px; border-radius: 7px 9px 6px 10px; background: color-mix(in srgb, var(--c) 20%, var(--card)); font: 400 15.5px/1.25 var(--hand); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .cal-card .cal-ev.done { opacity: 1; background: color-mix(in srgb, var(--c) 12%, var(--card)); color: var(--muted); }
 .cal-card .has-photo .cal-ev { background: rgb(0 0 0 / .42); }
 .coming-up { margin-top: 18px; }
+.cal-card:not(.pl-month) .cal-more { display: none; }
 .day-name { font: 500 20px/1.2 var(--serif); }
 
 /* Review: one row for the day, five big stars, one word */
@@ -1119,12 +1123,19 @@ button:not(.tab):active { scale: .96; }
   .inbox-list { grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 10px; } .inbox-item:is(:first-child, .open) { grid-column: 1 / -1; }
   .inbox-item:not(:first-child, .open) .inbox-acts { display: none; } .inbox-item:not(:first-child) .inbox-text > svg { display: block; width: 16px; height: 16px; margin-top: 3px; color: var(--muted); } .inbox-item.open .inbox-text > svg { rotate: 180deg; }
   .inbox-item:first-child .inbox-title { font: 500 19px/1.3 var(--serif); } .inbox-acts .chip { min-height: 36px; padding: 3px 14px; }
-  .cal-card .cal-ev { display: none; }
-  .lived { top: 27px; height: 8px; } .cal-card:not(.pl-month) .cal-day { gap: 2px; } .cal-card:not(.pl-month) .num { margin-bottom: 7px; } .cal-card .cal-dow { font-size: 16px; }
+  /* plans by name on a phone too, not dots: three, then "+2" */
+  .cal-card:not(.pl-month) { margin-inline: -8px; }
+  .cal-card:not(.pl-month) .cal-day { aspect-ratio: auto; min-height: 82px; padding: 4px 2px 6px; align-items: stretch; }
+  .cal-card:not(.pl-month) .cal-more { display: block; padding: 0 0 0 3px; font: 400 13px/1.1 var(--hand); text-align: left; }
+  .cal-card .cal-ev { display: none; } .cal-card:not(.pl-month) .cal-ev:not(.extra) { display: -webkit-box; padding: 1px 0 2px 2px; border-radius: 5px 6px 4px 6px; font-size: 12px; line-height: 1.15; letter-spacing: -.03em; text-align: left; overflow-wrap: normal; }
+  .lived { top: 14px; height: 7px; } .lived.half { clip-path: inset(-4px 80% -4px 0); } .cal-card:not(.pl-month) .past .num { margin-left: 0; padding-inline: 5px; } .cal-card:not(.pl-month) .cal-day { gap: 2px; } .cal-card:not(.pl-month) .num { margin-bottom: 7px; } .cal-card .cal-dow { font-size: 16px; }
   .rate-day .journal-date { font-size: 20px; } .graph { grid-template-columns: 30px minmax(0, 1fr); } .gbody, .gcol, .gmonths, .gdays { gap: 3px; }
   .goals-grid { gap: 26px; }
 }
 @media (max-width: 350px) { .stars { zoom: .88; } }
+
+input.sway { animation: sway .42s var(--ease); border-color: var(--accent); }
+@keyframes sway { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 
 /* Lists to choose from: our own menu in place of the system one (an iPhone keeps its own) */
 select { appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8a86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.500c2 1.800 4 3.600 6 5.500 2-1.900 4-3.700 6-5.500'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; background-size: 17px; }

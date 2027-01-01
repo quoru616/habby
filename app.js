@@ -25,6 +25,7 @@ const ICON = {
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   repeat: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+  pen: '<svg viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   arrow: '→',
@@ -933,7 +934,8 @@ function renderHabits() {
       ${state.habits.length ? '<div class="muted small habit-note">Numbers: days done in the last 30.</div>' : '<div class="empty">Add the things you want to do every day.</div>'}
       ${off.length ? `<div class="muted small habits-off">Not on ${d === today ? 'today' : fmt(d, { weekday: 'long' })}: ${off.map(h => `<button class="chip" data-act="habit-menu" data-id="${h.id}" title="Change, move or delete"><span data-text="${h.id}">${esc(h.title)}</span> · ${daysLabel(h)}</button>`).join(' ')}</div>` : ''}
       <form class="habit-add" data-form="add-habit" style="--hc:${newHabitColor()}">
-        <div class="row"><input type="text" name="title" class="grow" placeholder="New habit" aria-label="New habit" autocomplete="off"><button class="ha-go" title="Add" aria-label="Add the habit">${ICON.plus}</button></div>
+        <div class="row"><input type="text" name="title" class="grow hand" placeholder="one more habit…" aria-label="New habit" autocomplete="off"><button class="ha-go">Save</button><span class="ha-pen">${ICON.pen}</span></div>
+        <svg class="ha-line" viewBox="0 0 600 7" preserveAspectRatio="none" aria-hidden="true">${['', ' class="ink" pathLength="1"'].map(k => `<path${k} d="M1 4C60 1.5 120 5.5 190 3.5S330 1.5 400 4s140 1 199-1"/>`).join('')}</svg>
         <div class="ha-days"><div>${WD.map((w, k) => `<button type="button" data-act="ha-day" data-k="${k}" aria-pressed="true" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div></div>
       </form>
     </section>`}
@@ -1063,10 +1065,10 @@ function renderCalendar() {
           const cls = ['cal-day', d === today && 'today', d === sel && 'selected', d < today && 'past', i % 7 > 4 && 'weekend', info.photo && 'has-photo'].filter(Boolean).join(' ');
           return `<button class="${cls}" data-act="cal-pick" data-date="${d}"${info.photo ? ` style="--photo:url('${info.photo}')"` : ''}>
             <span class="num">${d === today ? handCircle() : ''}${parse(d).getDate()}</span>
-            ${d <= today ? `<svg class="lived${d === today ? ' half' : ''}" viewBox="0 0 100 10" preserveAspectRatio="none" style="--i:${parse(d).getDate()}" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M0 5C${i % 2 ? '18 9 38 1 60 4S88 8 100 5' : '20 1 40 9 60 6S88 2 100 5'}"/></svg>` : ''}
+            ${d <= today ? `<svg class="lived${d === today ? ' half' : ''}" viewBox="0 0 100 10" preserveAspectRatio="none" style="--i:${parse(d).getDate()}" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M0 5C22 5 26 ${i % 2 ? '1 50 2' : '8 50 8'}S80 5 100 5"/></svg>` : ''}
             ${info.fav ? `<span class="cal-fav${just('fav' + d)}" title="Favourite day">${ICON.heart}</span>` : ''}
-            ${ev.map(e => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
-            <span class="cal-dots">${ev.map(e => `<span class="dot ${evColor(e)}"></span>`).join('')}</span>
+            ${ev.map((e, k) => `<span class="cal-ev ${evColor(e)}${evDone(d, e.id) ? ' done' : ''}${k > 2 ? ' extra' : ''}" title="${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}">${esc(e.title)}</span>`).join('')}
+            ${ev.length > 3 ? `<span class="cal-more">+${ev.length - 3}</span>` : ''}
           </button>`;
         }).join('')}
       </div>
@@ -2537,6 +2539,14 @@ document.addEventListener('keydown', e => {
   document.querySelectorAll('.tp.open, .dp.open').forEach(x => x.classList.remove('open'));
   if (e.target.closest?.('.add-sub, .pl-col')) { ui.subFor = ui.stepFor = ui.addTo = null; render(); }
 });
+// An empty field sways and waits for you, in place of the browser's own orange warning.
+document.addEventListener('invalid', e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.form.querySelector(':invalid') !== f) return;
+  f.focus();
+  f.classList.remove('sway'); void f.offsetWidth; f.classList.add('sway');
+}, true);
 document.addEventListener('submit', e => {
   const f = e.target;
   const fn = forms[f.dataset.form];
