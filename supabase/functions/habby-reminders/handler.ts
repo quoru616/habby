@@ -2,7 +2,7 @@
 // It sends due one-off reminders (table `reminders`) and the daily messages from the dashboard to Telegram.
 // Secrets (Edge Functions → Secrets): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, CRON_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { dashboardMessages, kyivNow, esc, TIMES, reminderText } from './logic.js';
+import { dashboardMessages, kyivNow, esc, TIMES, reminderText, reminderHtml } from './logic.js';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -52,7 +52,7 @@ Deno.serve(async req => {
   const board = due?.some(r => r.task_id) ? (await db.from('dashboards').select('days:data->days, pauses:data->pauses').eq('user_id', me).maybeSingle()).data : null;
   for (const r of due ?? []) {
     const text = reminderText(board, r, date);
-    if (text) await send(`⏰ <b>${esc(text)}</b>`);
+    if (text) await send(reminderHtml(text));
     await db.from('reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id);
     sent.push('reminder: ' + r.text);
   }
@@ -65,7 +65,10 @@ Deno.serve(async req => {
     .eq('user_id', me).maybeSingle();
   if (readError) return new Response(readError.message, { status: 500 });
   const data = full ? row?.data : row;
-  if (data) for (const text of dashboardMessages(data, date, time, force)) { await send(text); sent.push(text.slice(0, 40)); }
+  // did the assistant on the PC write today's morning or evening message? If this cannot be read, the plain one goes out
+  const written = Object.values(TIMES).includes(time)
+    ? (await db.from('reminders').select('text').eq('user_id', me).eq('task_date', date).is('task_id', null)).data?.map(r => r.text) ?? [] : [];
+  if (data) for (const text of dashboardMessages(data, date, time, force, written)) { await send(text); sent.push(text.slice(0, 40)); }
   if (data && backup) { await sendBackup(data, date); sent.push('backup'); }
 
   return Response.json({ ok: true, kyiv: `${date} ${time}`, sent });

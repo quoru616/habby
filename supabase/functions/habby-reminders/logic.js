@@ -49,8 +49,14 @@ export function tasksOn(data, date) {
 const pauseOn = (data, date) => data?.pauses?.find(p => p.from <= date && date <= p.to);
 const sickOn = (data, date) => data?.pauses?.find(p => p.sick && p.to === '9999-12-31' && p.from <= date);
 
+// Messages the assistant on the PC wrote (bot/assistant.js) carry their own icon and are sent as they are, without the alarm clock.
+export const ASSISTANT = { morning: '☀️', day: '💬', evening: '🌙' };
+export const reminderHtml = text => /^(☀️|💬|🌙|Claude about )/u.test(text) ? esc(text) : `⏰ <b>${esc(text)}</b>`;
+
 // force: 'morning' | 'evening' sends that message now (for testing).
-export function dashboardMessages(data, date, time, force = '') {
+// written: today's texts from the assistant; its morning or evening message replaces the plain one.
+export function dashboardMessages(data, date, time, force = '', written = []) {
+  const has = kind => written.some(t => t.startsWith(ASSISTANT[kind]));
   const out = [];
   const tasks = tasksOn(data, date);
   // habits planned for today: every day, or only the weekdays in h.days (Mon = 0)
@@ -63,7 +69,7 @@ export function dashboardMessages(data, date, time, force = '') {
 
   if (sick && (time === TIMES.morning || force === 'morning')) {
     if (events.length) out.push('🍵 <b>Одужуй.</b> Плани сховано, але в календарі сьогодні є:\n' + events.map(e => `• ${e.time || 'весь день'} ${esc(e.title)}`).join('\n'));
-  } else if (time === TIMES.morning || force === 'morning') {
+  } else if ((time === TIMES.morning && !has('morning')) || force === 'morning') {
     const lines = ['☀️ <b>Доброго ранку!</b>'];
     if (paused) lines.push(`${paused.title ? esc(paused.title) + ': с' : 'С'}ьогодні чіл-день, нічого не обов'язково, стріки не згорять.`);
     const open = tasks.filter(t => !t.done);
@@ -81,7 +87,7 @@ export function dashboardMessages(data, date, time, force = '') {
   }
 
   // One evening message instead of two: what is not ticked yet, then the review nudge.
-  if (!sick && (time === TIMES.evening || force === 'evening')) {
+  if (!sick && ((time === TIMES.evening && !has('evening')) || force === 'evening')) {
     const lines = [];
     const left = habits.filter(h => !doneHabits.includes(h.id));
     if (left.length) lines.push(`Звички: ${left.map(h => '<b>' + esc(h.title) + '</b>').join(', ')}`);
