@@ -914,7 +914,9 @@ button.tab { border: 0; background: none; cursor: pointer; }
 .jr textarea.lined { min-height: 60vh; }
 .yr-head { display: flex; align-items: center; gap: 4px; margin-bottom: 14px; } .yr-head .seg { margin-right: auto; } .yr-head b { font: 500 20px var(--serif); }
 .yr-scroll { overflow-x: auto; padding: 3px; margin: -3px; position: relative; }
-.yr { --l1: #a8a49c; --l2: #c4577f; --l3: #d9b44a; --l4: #2f9c86; --l5: #3f63d8; }
+/* stars: from dusk to sun, the better the day the more light. No. 170 of Sanzo Wada's book (Red Violet, Rosolane Purple, Orange Yellow), 2 and 4 are blends */
+.yr { --l1: #59256a; --l3: #b73f74; --l5: #fcb315; --l2: color-mix(in oklab, var(--l1), #b73f74); --l4: color-mix(in oklab, #b73f74 46%, #fcb315); }
+[data-theme="dark"] .yr { --l1: color-mix(in oklab, #59256a 80%, #fff); }
 .yr:not(.by-stars) { --l1: color-mix(in oklab, var(--accent) 22%, var(--card)); --l2: color-mix(in oklab, var(--accent) 40%, var(--card)); --l3: color-mix(in oklab, var(--accent) 58%, var(--card)); --l4: color-mix(in oklab, var(--accent) 78%, var(--card)); --l5: var(--accent); }
 .yr:not(.yr-key) { display: grid; grid-template-columns: repeat(var(--w), minmax(13px, 1fr)); grid-template-rows: 22px; gap: 4px; }
 .yr > span { grid-row: 1; font-size: 12px; color: var(--muted); }
