@@ -801,7 +801,7 @@ function drawLine() {
   move(tip, { opacity: [0, 0, 1], offset: [0, .8, 1] }, 1500);
 }
 
-// Calendar: a pencil line wanders through the days that are over, row after row, with no plan at all: waves, loops and turns back (the owner asked for chaos); the days it has
+// Calendar: a pencil line wanders through the days that are over, row after row, in uneven waves with a loop where nobody expects it (a tangle was too much for the owner, even waves were too tidy); the days it has
 // passed turn grey, then today is scribbled round. The owner drew this by hand on 2027-01-01. It plays when Plan or another month opens.
 let lived = {};
 function drawLived() {
@@ -831,15 +831,15 @@ function drawLived() {
     seed = (+ui.calMonth.replace('-', '') * 31 + days[0].dataset.date.slice(-2) * 977) % 99991 + 1; rnd(0, 1);
     const w = days[0].offsetWidth, r = Math.min(w, 84), y0 = top + 25, y1 = top + Math.min(days[0].offsetHeight - 7, small ? 96 : 122);
     const from = days[0].offsetLeft + 8, n = days.length, raw = [];
-    // swings of different lengths added together never repeat: where they meet the line loops, tangles or turns back, elsewhere it only waves
+    // a wave whose length and height keep changing; where the pencil also leans sideways enough (lean), the wave closes into a loop, up or down
     const swing = (...of) => { const all = of.map(([f, size]) => [f * rnd(.85, 1.15) * 2 * Math.PI, size, rnd(0, 7)]); return u => all.reduce((s, [f, size, at]) => s + size * Math.sin(f * u + at), 0); };
-    const sx = swing([.55, .3], [1.15, .5], [2.1, .28]), sy = swing([.45, .3], [1.05, .55], [1.9, .38]), mood = swing([.33, .6], [.71, .4]);
+    const late = swing([.23, .9], [.47, .5]), high = swing([.31, .2], [.63, .16]), lean = swing([.19, .3], [.43, .36]), drift = swing([.27, .16]), at = rnd(0, 6);
     for (let u = 0; u <= n; u += .004) {
-      const wild = .62 + .5 * mood(u), edge = Math.min(1, u / .5, (n - u) / .5);
-      const q = [Math.max(from - 2, Math.min(from + w * n - 14, from + (w * n - 16) * u / n + r * sx(u) * wild * edge)), (y0 + y1) / 2 + (y1 - y0) / 2 * Math.tanh(1.25 * sy(u))];
+      const edge = Math.min(1, u / .6, (n - u) / .6), q0 = at + 4.9 * u + late(u);
+      const q = [Math.max(from - 2, Math.min(from + w * n - 14, from + (w * n - 16) * u / n + r * lean(u) * Math.cos(q0) * edge)), (y0 + y1) / 2 + (y1 - y0) / 2 * ((.62 + high(u)) * Math.sin(q0) + drift(u))];
       if (!raw.length || Math.hypot(q[0] - raw.at(-1)[0], q[1] - raw.at(-1)[1]) >= 2) raw.push(q);
     }
-    const p = raw.map((_, i) => { const near = raw.slice(Math.max(0, i - 4), i + 5); return [0, 1].map(j => near.reduce((s, q) => s + q[j], 0) / near.length); }); // no sharp corners, a hand rounds them
+    const p = raw.map((_, i) => { const near = raw.slice(Math.max(0, i - Math.min(i, 7)), i + Math.min(i, 7) + 1); return [0, 1].map(j => near.reduce((s, q) => s + q[j], 0) / near.length); }); // no sharp corners, a hand rounds them
     const past = days.filter(d => d.classList.contains('past'));
     if (!past.length) continue;
     const stop = past.at(-1).offsetLeft + w - 7, cut = past.length < n ? p.findIndex(q => q[0] > stop) : -1, line = cut > 0 ? p.slice(0, cut) : p;
